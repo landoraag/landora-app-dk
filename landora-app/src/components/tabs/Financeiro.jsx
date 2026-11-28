@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
@@ -36,7 +36,30 @@ export default function Financeiro() {
 
   const [showForm, setShowForm] = useState(false);
   const [daily, setDaily] = useState(false); // gráfico do ciclo: acumulado (false) ou por dia (true)
-  const [form, setForm] = useState({ type: "entrada", value: "", date: todayISO(), description: "" });
+  const EMPTY_ENTRY = () => ({ type: "entrada", value: "", date: todayISO(), description: "" });
+  const [form, setForm] = useState(EMPTY_ENTRY);
+  const [editingId, setEditingId] = useState(null); // lançamento sendo editado (null = novo)
+
+  function openNewEntry() {
+    setEditingId(null);
+    setForm(EMPTY_ENTRY());
+    setShowForm(true);
+  }
+  function openEditEntry(e) {
+    setEditingId(e.id);
+    setForm({ type: e.type, value: String(e.value ?? ""), date: e.date, description: e.description || "" });
+    setShowForm(true);
+  }
+  function closeForm() {
+    setShowForm(false);
+    setEditingId(null);
+  }
+  async function handleDeleteEntry() {
+    if (!editingId) return;
+    if (!confirm("Excluir este lançamento? Isso não pode ser desfeito.")) return;
+    await deleteDoc(doc(db, "financeEntries", editingId));
+    closeForm();
+  }
 
   async function saveResetDay() {
     await setDoc(doc(db, "settings", "finance"), { resetDay: Number(resetDayDraft) });
@@ -44,6 +67,17 @@ export default function Financeiro() {
 
   async function handleAddEntry(e) {
     e.preventDefault();
+    if (editingId) {
+      await updateDoc(doc(db, "financeEntries", editingId), {
+        type: form.type,
+        value: Number(form.value),
+        date: form.date,
+        description: form.description.trim(),
+        updatedAt: serverTimestamp(),
+      });
+      closeForm();
+      return;
+    }
     await addDoc(collection(db, "financeEntries"), {
       type: form.type,
       value: Number(form.value),
@@ -52,7 +86,7 @@ export default function Financeiro() {
       source: "manual",
       createdAt: serverTimestamp(),
     });
-    setForm({ type: "entrada", value: "", date: todayISO(), description: "" });
+    setForm(EMPTY_ENTRY());
     setShowForm(false);
   }
 
@@ -182,7 +216,7 @@ export default function Financeiro() {
           <button className="btn btn-ghost" onClick={exportExcel} title="Baixa uma planilha com resumo, lançamentos, vendas, assinaturas e clientes">
             ⬇ Exportar Excel
           </button>
-          <button className="btn btn-gradient" onClick={() => setShowForm(true)}>+ Lançamento</button>
+          <button className="btn btn-gradient" onClick={openNewEntry}>+ Lançamento</button>
         </div>
       </header>
 
@@ -333,7 +367,7 @@ export default function Financeiro() {
       <h3 className="section-title">Lançamentos do ciclo</h3>
       <div className="table-card">
         <table className="ledger-table">
-          <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th className="num">Valor</th></tr></thead>
+          <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th className="num">Valor</th><th></th></tr></thead>
           <tbody>
             {entries.filter((e) => e.date >= activeCycle.start && e.date < activeCycle.end).map((e) => (
               <tr key={e.id}>
@@ -341,6 +375,13 @@ export default function Financeiro() {
                 <td>{e.type === "entrada" ? "Entrada" : "Saída"}</td>
                 <td className="muted">{e.description || (e.source === "implantacao" ? "Implantação (automático)" : "—")}</td>
                 <td className={"num mono " + (e.type === "entrada" ? "positive" : "negative")}>{e.type === "entrada" ? "+" : "−"} {formatBRL(e.value)}</td>
+                <td className="num">
+                  {e.source === "implantacao" ? (
+                    <span className="muted" title="Vem da venda (aba Vendas)">automático</span>
+                  ) : (
+                    <button className="btn-link" onClick={() => openEditEntry(e)}>editar</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -348,11 +389,11 @@ export default function Financeiro() {
       </div>
 
       {showForm && (
-        <div className="modal-backdrop" onClick={() => setShowForm(false)}>
+        <div className="modal-backdrop" onClick={closeForm}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setShowForm(false)}>✕</button>
+            <button className="modal-close" onClick={closeForm}>✕</button>
             <form onSubmit={handleAddEntry} className="lp-form">
-              <h3>Novo lançamento</h3>
+              <h3>{editingId ? "Editar lançamento" : "Novo lançamento"}</h3>
               <label>
                 Tipo
                 <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
@@ -366,7 +407,12 @@ export default function Financeiro() {
               </div>
               <label>Descrição<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
               <div className="modal-actions">
-                <button className="btn btn-gradient" type="submit">Registrar</button>
+                {editingId && (
+                  <button type="button" className="btn-link danger" onClick={handleDeleteEntry}>
+                    Excluir
+                  </button>
+                )}
+                <button className="btn btn-gradient" type="submit">{editingId ? "Salvar" : "Registrar"}</button>
               </div>
             </form>
           </div>
