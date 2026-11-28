@@ -379,10 +379,10 @@ export function LoanCard({ id }) {
   const [l, setL] = useState(undefined);
   useEffect(() => onSnapshot(doc(db, "loans", id), (s) => setL(s.exists() ? { id: s.id, ...s.data() } : null), () => setL(null)), [id]);
   const [err, setErr] = useState("");
-  if (l === undefined) return <div className="table-card loading">Carregando…</div>;
-  if (l === null) return <div className="table-card">Pedido não encontrado.</div>;
+  if (l === undefined) return <div className="mesa-card loading">Carregando…</div>;
+  if (l === null) return <div className="mesa-card">Pedido não encontrado.</div>;
   return (
-    <div className="table-card loan-card">
+    <div className="mesa-card loan-card">
       <LoanRow l={l} onMsg={(m, bad) => bad && setErr(m)} />
       {err && <p className="auth-error">{err}</p>}
     </div>

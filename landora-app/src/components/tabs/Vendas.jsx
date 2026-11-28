@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
 import { addDays, formatBRL, formatDate, matchesRange, todayISO } from "../../lib/format";
 import { notify } from "../../lib/push";
+import { SUB_MODES, dayOf, firstChargeDate, subscriptionSummary } from "../../lib/finance";
 import { C, ChartCard, GlassTooltip, LegendRows, StatCard, axisProps, makeStackShape, shortMoney } from "../charts/ChartKit";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -33,7 +34,56 @@ const RANGES = [
   { key: "custom", label: "Personalizado" },
 ];
 
-const EMPTY_FORM = { clientId: "", landingPageId: "", date: todayISO(), implantationValue: "", subscriptionValue: "" };
+const EMPTY_FORM = () => ({
+  clientId: "",
+  landingPageId: "",
+  date: todayISO(),
+  implantationValue: "",
+  subscriptionValue: "",
+  subscriptionMode: "junto",
+  billingDay: "",
+});
+
+// Data da 1ª mensalidade de uma venda (vendas antigas, sem essa informação, começam no dia da venda).
+const subStartOf = (s) => s.subscriptionStart || s.date;
+
+// Campos da mensalidade (usados na nova venda e na edição de uma venda já feita).
+function SubscriptionFields({ date, mode, billingDay, onChange }) {
+  const day = billingDay === "" ? dayOf(date) : billingDay;
+  const first = firstChargeDate(date, mode, day);
+  return (
+    <>
+      <div className="two-col">
+        <label>
+          Mensalidade começa
+          <select value={mode} onChange={(e) => onChange({ subscriptionMode: e.target.value })}>
+            {SUB_MODES.map((m) => (
+              <option key={m.key} value={m.key}>{m.label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Dia do pagamento (todo mês)
+          <input
+            type="number"
+            min="1"
+            max="31"
+            inputMode="numeric"
+            value={billingDay}
+            placeholder={String(dayOf(date))}
+            onChange={(e) => onChange({ billingDay: e.target.value === "" ? "" : String(Math.min(31, Math.max(1, Number(e.target.value) || 1))) })}
+          />
+        </label>
+      </div>
+      {first && (
+        <span className="hint">
+          1ª mensalidade em <b>{formatDate(first)}</b>
+          {mode === "junto" ? " (junto com a implantação)" : ""}, depois todo dia {day}.
+        </span>
+      )}
+    </>
+  );
+}
 
 export default function Vendas() {
   const navigate = useNavigate();
@@ -47,6 +97,7 @@ export default function Vendas() {
   const [customEnd, setCustomEnd] = useState(todayISO());
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editSale, setEditSale] = useState(null); // venda cuja mensalidade está sendo editada
   const [saving, setSaving] = useState(false);
 
   const filtered = useMemo(
@@ -66,11 +117,12 @@ export default function Vendas() {
       const k = keyOf(d);
       if (!buckets.has(k)) buckets.set(k, { key: k, Implantação: 0, Assinatura: 0 });
     });
-    for (const s of filtered) {
-      const b = buckets.get(keyOf(s.date));
-      if (!b) continue;
-      b.Implantação += s.implantationValue || 0;
-      b.Assinatura += s.subscriptionValue || 0;
+    // A implantação cai no dia da venda; a assinatura, no dia da 1ª mensalidade.
+    for (const s of sales) {
+      const bi = buckets.get(keyOf(s.date));
+      if (bi) bi.Implantação += s.implantationValue || 0;
+      const bs = buckets.get(keyOf(subStartOf(s)));
+      if (bs) bs.Assinatura += s.subscriptionValue || 0;
     }
     const data = [...buckets.values()].map((b) => ({
       ...b,
@@ -78,7 +130,7 @@ export default function Vendas() {
       total: b.Implantação + b.Assinatura,
     }));
     return { chartData: data, byMonth: monthly };
-  }, [filtered, range, customStart, customEnd]);
+  }, [sales, range, customStart, customEnd]);
 
   const best = chartData.reduce((m, d) => (d.total > (m?.total || 0) ? d : m), null);
   const bestLabel = best
@@ -87,14 +139,13 @@ export default function Vendas() {
       : `Dia ${formatDate(best.key)}`
     : "Sem vendas no período";
 
-  const totals = filtered.reduce(
-    (acc, s) => ({
-      total: acc.total + (s.implantationValue || 0) + (s.subscriptionValue || 0),
-      implantation: acc.implantation + (s.implantationValue || 0),
-      subscription: acc.subscription + (s.subscriptionValue || 0),
-    }),
-    { total: 0, implantation: 0, subscription: 0 }
-  );
+  const totals = useMemo(() => {
+    const implantation = filtered.reduce((a, s) => a + (s.implantationValue || 0), 0);
+    const subscription = sales
+      .filter((s) => matchesRange(subStartOf(s), range, customStart, customEnd))
+      .reduce((a, s) => a + (s.subscriptionValue || 0), 0);
+    return { implantation, subscription, total: implantation + subscription };
+  }, [filtered, sales, range, customStart, customEnd]);
 
   function pageOf(id) { return pages.find((p) => p.id === id); }
   function clientOf(id) { return clients.find((c) => c.id === id); }
@@ -105,6 +156,9 @@ export default function Vendas() {
     try {
       const implantationValue = Number(form.implantationValue) || 0;
       const subscriptionValue = Number(form.subscriptionValue) || 0;
+      const billingDay = Number(form.billingDay) || dayOf(form.date);
+      const subscriptionStart = firstChargeDate(form.date, form.subscriptionMode, billingDay);
+      const subInfo = subscriptionValue > 0 ? { subscriptionMode: form.subscriptionMode, billingDay, subscriptionStart } : {};
 
       const saleRef = await addDoc(collection(db, "sales"), {
         clientId: form.clientId,
@@ -112,6 +166,7 @@ export default function Vendas() {
         date: form.date,
         implantationValue,
         subscriptionValue,
+        ...subInfo,
         createdBy: profile?.nickname || "—",
         createdAt: serverTimestamp(),
       });
@@ -144,15 +199,43 @@ export default function Vendas() {
           landingPageId: form.landingPageId,
           saleId: saleRef.id,
           value: subscriptionValue,
-          startDate: form.date,
+          startDate: subscriptionStart,
+          saleDate: form.date,
+          startMode: form.subscriptionMode,
+          billingDay,
           active: true,
           deactivatedAt: null,
           createdAt: serverTimestamp(),
         });
       }
 
-      setForm(EMPTY_FORM);
+      setForm(EMPTY_FORM());
       setShowForm(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Muda quando a mensalidade começa e o dia de pagamento de uma venda já feita
+  // (atualiza a venda e a assinatura ligada a ela, que é o que o Financeiro usa).
+  async function saveSubscriptionEdit(e) {
+    e.preventDefault();
+    const s = editSale;
+    setSaving(true);
+    try {
+      const billingDay = Number(s.billingDay) || dayOf(s.date);
+      const subscriptionStart = firstChargeDate(s.date, s.subscriptionMode, billingDay);
+      const batch = writeBatch(db);
+      batch.update(doc(db, "sales", s.id), { subscriptionMode: s.subscriptionMode, billingDay, subscriptionStart });
+      const subs = await getDocs(query(collection(db, "subscriptions"), where("saleId", "==", s.id)));
+      subs.docs.forEach((d) =>
+        batch.update(d.ref, { startDate: subscriptionStart, saleDate: s.date, startMode: s.subscriptionMode, billingDay })
+      );
+      await batch.commit();
+      setEditSale(null);
+    } catch (err) {
+      console.error(err);
+      alert("Não deu para salvar: " + (err.message || "erro"));
     } finally {
       setSaving(false);
     }
@@ -169,7 +252,7 @@ export default function Vendas() {
           <h2>Vendas</h2>
           <p className="muted">Dashboard de vendas e histórico completo.</p>
         </div>
-        <button className="btn btn-gradient" onClick={() => setShowForm(true)}>+ Nova venda</button>
+        <button className="btn btn-gradient" onClick={() => { setForm(EMPTY_FORM()); setShowForm(true); }}>+ Nova venda</button>
       </header>
 
       <div className="filter-row">
@@ -246,7 +329,26 @@ export default function Vendas() {
                 <td>{clientOf(s.clientId)?.name || "—"}</td>
                 <td>{pageOf(s.landingPageId)?.title || "—"}</td>
                 <td className="num mono">{formatBRL(s.implantationValue)}</td>
-                <td className="num mono">{formatBRL(s.subscriptionValue)}</td>
+                <td className="num">
+                  <span className="mono">{formatBRL(s.subscriptionValue)}</span>
+                  {s.subscriptionValue > 0 && (
+                    <div className="sale-sub-info">
+                      {subscriptionSummary(s.subscriptionMode || "junto", s.billingDay, subStartOf(s), formatDate)}{" "}
+                      <button
+                        className="btn-link"
+                        onClick={() =>
+                          setEditSale({
+                            ...s,
+                            subscriptionMode: s.subscriptionMode || "junto",
+                            billingDay: String(s.billingDay || dayOf(subStartOf(s))),
+                          })
+                        }
+                      >
+                        alterar
+                      </button>
+                    </div>
+                  )}
+                </td>
                 <td className="num mono positive">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</td>
                 <td><button className="btn-link" onClick={() => goToPage(s.landingPageId)}>ver página</button></td>
               </tr>
@@ -297,11 +399,44 @@ export default function Vendas() {
                   <input type="number" step="0.01" value={form.subscriptionValue} onChange={(e) => setForm({ ...form, subscriptionValue: e.target.value })} placeholder="0,00" />
                 </label>
               </div>
+              {Number(form.subscriptionValue) > 0 && (
+                <SubscriptionFields
+                  date={form.date}
+                  mode={form.subscriptionMode}
+                  billingDay={form.billingDay}
+                  onChange={(patch) => setForm({ ...form, ...patch })}
+                />
+              )}
 
               <div className="modal-actions">
                 <button className="btn btn-gradient" type="submit" disabled={saving || !clients.length || !pages.length}>
                   {saving ? "Salvando…" : "Registrar venda"}
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editSale && (
+        <div className="modal-backdrop" onClick={() => !saving && setEditSale(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setEditSale(null)}>✕</button>
+            <form onSubmit={saveSubscriptionEdit} className="lp-form">
+              <h3>Mensalidade</h3>
+              <p className="muted" style={{ margin: 0 }}>
+                {clientOf(editSale.clientId)?.name || "Venda"} · venda de {formatDate(editSale.date)} ·{" "}
+                {formatBRL(editSale.subscriptionValue)}/mês
+              </p>
+              <SubscriptionFields
+                date={editSale.date}
+                mode={editSale.subscriptionMode}
+                billingDay={editSale.billingDay}
+                onChange={(patch) => setEditSale({ ...editSale, ...patch })}
+              />
+              <div className="modal-actions">
+                <button type="button" className="btn-link" onClick={() => setEditSale(null)} disabled={saving}>cancelar</button>
+                <button className="btn btn-gradient" type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
               </div>
             </form>
           </div>

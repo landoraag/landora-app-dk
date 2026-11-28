@@ -4,7 +4,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate, addDays, todayISO } from "../../lib/format";
-import { cycleTotals as calcCycleTotals, getCyclesRange } from "../../lib/finance";
+import { cycleTotals as calcCycleTotals, dayOf, getCyclesRange, nextChargeDate } from "../../lib/finance";
 import { downloadXlsx } from "../../lib/xlsx";
 import { C, ChartCard, GlassTooltip, LegendRows, RingGauge, StatCard, axisProps, shortMoney } from "../charts/ChartKit";
 
@@ -150,7 +150,8 @@ export default function Financeiro() {
           { header: "Cliente", value: (x) => clientName(x.clientId), width: 28 },
           { header: "Landing page", value: (x) => pageTitle(x.landingPageId), width: 32 },
           { header: "Valor mensal", key: "value", type: "money", width: 16 },
-          { header: "Desde", key: "startDate", type: "date" },
+          { header: "1ª mensalidade", key: "startDate", type: "date" },
+          { header: "Dia do pagamento", value: (x) => x.billingDay || dayOf(x.startDate), width: 16 },
           { header: "Situação", value: (x) => (x.active ? "Ativa" : "Desativada") },
           { header: "Desativada em", key: "deactivatedAt", type: "date", width: 16 },
         ],
@@ -310,7 +311,7 @@ export default function Financeiro() {
       <div className="table-card">
         <table className="ledger-table">
           <thead>
-            <tr><th>Cliente</th><th>Landing page</th><th className="num">Valor mensal</th><th>Desde</th><th></th></tr>
+            <tr><th>Cliente</th><th>Landing page</th><th className="num">Valor mensal</th><th>Dia do pagamento</th><th>1ª mensalidade</th><th>Próximo pagamento</th><th></th></tr>
           </thead>
           <tbody>
             {activeSubs.map((s) => (
@@ -318,11 +319,13 @@ export default function Financeiro() {
                 <td>{clientName(s.clientId)}</td>
                 <td>{pageTitle(s.landingPageId)}</td>
                 <td className="num mono">{formatBRL(s.value)}</td>
+                <td>todo dia {s.billingDay || dayOf(s.startDate)}</td>
                 <td>{formatDate(s.startDate)}</td>
+                <td>{formatDate(nextChargeDate(s)) || "—"}</td>
                 <td><button className="btn-link danger" onClick={() => deactivateSubscription(s)}>desativar</button></td>
               </tr>
             ))}
-            {activeSubs.length === 0 && <tr><td colSpan={5} className="muted empty">Nenhuma assinatura ativa.</td></tr>}
+            {activeSubs.length === 0 && <tr><td colSpan={7} className="muted empty">Nenhuma assinatura ativa.</td></tr>}
           </tbody>
         </table>
       </div>

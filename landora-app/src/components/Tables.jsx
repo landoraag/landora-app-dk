@@ -219,8 +219,8 @@ export function TableCard({ id }) {
     return undefined;
   }, [t?.status, t?.state?.startAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (t === undefined) return <div className="table-card loading">Carregando mesa…</div>;
-  if (t === null) return <div className="table-card">Mesa não encontrada.</div>;
+  if (t === undefined) return <div className="mesa-card loading">Carregando mesa…</div>;
+  if (t === null) return <div className="mesa-card">Mesa não encontrada.</div>;
 
   const g = PVP_GAMES[t.game];
   const inside = t.players.some((p) => p.uid === me.uid);
@@ -240,7 +240,7 @@ export function TableCard({ id }) {
   const myPay = t.result?.payouts?.[me.uid];
 
   return (
-    <div className={"table-card st-" + t.status}>
+    <div className={"mesa-card st-" + t.status}>
       <div className="tc-head">
         <span className="tc-icon">{g.icon}</span>
         <div className="tc-title">
