@@ -32,9 +32,12 @@ export default function Relatorios() {
     [entries, range, customStart, customEnd]
   );
 
+  // A assinatura conta no período da 1ª mensalidade (que pode ser no mês seguinte ao da venda).
+  const subStartOf = (s) => s.subscriptionStart || s.date;
+  const subInRange = (s) => matchesRange(subStartOf(s), range, customStart, customEnd);
   const totals = {
     implantacao: filteredSales.reduce((s, v) => s + (v.implantationValue || 0), 0),
-    assinatura: filteredSales.reduce((s, v) => s + (v.subscriptionValue || 0), 0),
+    assinatura: sales.filter(subInRange).reduce((s, v) => s + (v.subscriptionValue || 0), 0),
     entradasManuais: filteredEntries.filter((e) => e.type === "entrada" && e.source === "manual").reduce((s, e) => s + e.value, 0),
     saidas: filteredEntries.filter((e) => e.type === "saida").reduce((s, e) => s + e.value, 0),
   };
@@ -105,7 +108,7 @@ export default function Relatorios() {
             <b>{formatBRL(totals.implantacao)}</b>
           </div>
           <div className="report-kpi" style={{ "--k": "#A855F7" }}>
-            <span>Assinaturas (vendas do período)</span>
+            <span>Assinaturas (1ª mensalidade no período)</span>
             <b>{formatBRL(totals.assinatura)}</b>
           </div>
           <div className="report-kpi" style={{ "--k": "#0057FF" }}>
@@ -137,7 +140,16 @@ export default function Relatorios() {
                   <td>{clientName(s.clientId)}</td>
                   <td>{pageTitle(s.landingPageId)}</td>
                   <td className="num mono">{formatBRL(s.implantationValue)}</td>
-                  <td className="num mono">{formatBRL(s.subscriptionValue)}</td>
+                  <td className="num">
+                    {s.subscriptionValue > 0 && !subInRange(s) ? (
+                      <>
+                        <span className="mono muted">{formatBRL(s.subscriptionValue)}</span>
+                        <div className="sale-sub-info">1ª mensalidade em {formatDate(subStartOf(s))}</div>
+                      </>
+                    ) : (
+                      <span className="mono">{formatBRL(s.subscriptionValue)}</span>
+                    )}
+                  </td>
                 </tr>
               ))}
               {filteredSales.length === 0 && <tr><td colSpan={5} className="muted empty">Nenhuma venda no período.</td></tr>}

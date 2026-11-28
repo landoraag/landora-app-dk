@@ -101,7 +101,11 @@ export default function Inicio() {
   /* ----- vendas (últimos 30 dias) ----- */
   const since30 = addDays(today, -30);
   const sales30 = sales.filter((s) => s.date >= since30 && s.date <= today);
-  const sales30Total = sales30.reduce((s, v) => s + (v.implantationValue || 0) + (v.subscriptionValue || 0), 0);
+  // A assinatura entra quando chega a 1ª mensalidade (pode ser no mês seguinte ao da venda).
+  const in30 = (d) => d >= since30 && d <= today;
+  const sales30Total =
+    sales30.reduce((s, v) => s + (v.implantationValue || 0), 0) +
+    sales.filter((v) => in30(v.subscriptionStart || v.date)).reduce((s, v) => s + (v.subscriptionValue || 0), 0);
   const clientName = (id) => clients.find((c) => c.id === id)?.name || "—";
   const pageTitle = (id) => pages.find((p) => p.id === id)?.title || "—";
 
