@@ -2720,3 +2720,48 @@ html.has-pseudo-fs .telao-stage.is-fs { position: fixed; inset: 0; z-index: 1000
 }
 .sale-sub-info { font-size: 0.72rem; color: var(--gray-soft); margin-top: 3px; white-space: nowrap; }
 .sale-sub-info .btn-link { font-size: 0.72rem; padding: 0; }
+
+/* ---------- Aba Site (pedidos e chat do site da Landora) ---------- */
+.site-new-badge { display: inline-block; vertical-align: middle; margin-left: 8px; font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: var(--blue-light); color: #fff; }
+.site-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 10px; }
+.site-item { position: relative; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s, transform .15s; font: inherit; }
+.site-item:hover { border-color: var(--blue-light); transform: translateY(-1px); }
+.site-item.unread { border-color: rgba(0,87,255,.55); box-shadow: 0 0 0 1px rgba(0,87,255,.25) inset; }
+.site-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.site-when { margin-left: auto; font-size: 0.72rem; color: var(--gray-soft); }
+.site-item-title { font-family: var(--font-display); font-weight: 700; font-size: 1rem; }
+.site-item-sub { font-size: 0.8rem; color: var(--gray-soft); }
+.site-item-last { font-size: 0.8rem; color: #c6ccd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-dot { position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--blue-light); box-shadow: 0 0 8px var(--blue-light); }
+.site-item.unread .site-when { margin-right: 14px; }
+.site-type { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: #8db4ff; }
+.site-type.studio { color: #7dd3fc; } .site-type.exclusivo { color: #c4b5fd; }
+.site-status { font-size: 0.62rem; font-weight: 700; padding: 3px 9px; border-radius: 20px; color: #fff; }
+.st-arquivado { background: var(--gray-mid); }
+.site-locked { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; max-width: 640px; }
+.site-locked h3 { margin-bottom: 8px; } .site-locked p { margin: 6px 0; }
+.site-modal { max-width: 760px; }
+.site-modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding-right: 30px; }
+.site-modal-head h3 { margin: 0; }
+.site-config, .site-chat { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px; margin-bottom: 14px; }
+.site-config h4, .site-chat h4 { font-size: 0.9rem; margin-bottom: 10px; }
+.site-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; border: 1px solid rgba(255,255,255,.2); }
+.site-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.site-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.site-msgs { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; padding: 4px 2px 8px; }
+.site-msg { max-width: 82%; padding: 9px 12px; border-radius: 12px; font-size: 0.88rem; }
+.site-msg-t { white-space: pre-wrap; word-break: break-word; }
+.site-msg-meta { font-size: 0.68rem; color: var(--gray-soft); margin-top: 4px; }
+.site-msg.cli { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); }
+.site-msg.me { align-self: flex-end; background: linear-gradient(135deg, rgba(30,58,138,.75), rgba(0,87,255,.55)); }
+.site-msg.me .site-msg-meta { color: #c9d6ff; }
+.site-msg.sys { align-self: center; max-width: 100%; background: transparent; border: 1px dashed var(--border); color: var(--gray-soft); font-size: 0.78rem; text-align: center; }
+.site-reply { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.site-reply textarea { flex: 1; resize: vertical; min-height: 44px; }
+.site-notes { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: var(--gray-soft); margin-bottom: 12px; }
+.site-flash { font-size: 0.82rem; color: #8db4ff; margin: 0 0 10px; }
+@media (max-width: 640px) {
+  .site-list { grid-template-columns: 1fr; }
+  .site-msg { max-width: 92%; }
+  .site-reply { flex-direction: column; align-items: stretch; }
+}

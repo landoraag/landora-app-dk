@@ -62,7 +62,36 @@ service cloud.firestore {
 
     // Todo o resto do app. As coleções radar_* são do Radar de Prospecção e têm regras próprias abaixo.
     match /{collection}/{document=**} {
-      allow read, write: if collection != "config" && collection != "wallets" && !collection.matches("radar_.*") && isMember();
+      allow read, write: if collection != "config" && collection != "wallets" && !collection.matches("radar_.*")
+        && !collection.matches("site_.*") && isMember();
+    }
+
+    // ===================== Site da Landora (landora-page) → aba "Site" =====================
+    // Pedidos do Studio, pedidos de projeto exclusivo e o chat do site. Quem grava é só a função
+    // da Vercel (api/site.js), com a conta de serviço. Aqui dentro são dados pessoais de clientes,
+    // então só a equipe vê, e só com a lista de acesso ligada (Perfil → Acesso ao app): sem a lista,
+    // qualquer conta criada com o link do app veria tudo.
+    function siteTeam() {
+      return locked() && isMember();
+    }
+    match /site_threads/{id} {
+      allow read: if siteTeam();
+      // A equipe só muda o andamento, as anotações e responde; os dados do cliente ficam como vieram.
+      allow update: if siteTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "notes", "msgs", "upd", "novas", "leadId"])
+        && request.resource.data.msgs is list && request.resource.data.msgs.size() <= 300
+        && request.resource.data.msgs.size() >= resource.data.msgs.size();
+      // Apagar a conversa (pedido do cliente pela LGPD, spam).
+      allow delete: if siteTeam();
+      allow create: if false;
+      match /anexos/{a} {
+        allow read, delete: if siteTeam();
+        allow write: if false;
+      }
+    }
+    // Contadores de limite da função: ninguém do app precisa ler.
+    match /site_meta/{d} {
+      allow read, write: if false;
     }
 
     // ===================== Radar de Prospecção (pasta radar-prospeccao/) =====================

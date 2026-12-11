@@ -39,6 +39,7 @@ export const PUSH_KINDS = [
   { key: "call", label: "Calls", desc: "Quando alguém entra num canal de voz", icon: "volume" },
   { key: "task", label: "Tarefas", desc: "Quando uma tarefa é criada", icon: "tarefas" },
   { key: "lead", label: "Leads", desc: "Quando um lead é cadastrado", icon: "leads" },
+  { key: "site", label: "Pedidos do site", desc: "Studio, projeto exclusivo e mensagens do site", icon: "site" },
   { key: "sale", label: "Vendas", desc: "Quando uma venda é registrada", icon: "vendas" },
   { key: "reminder", label: "Lembrete de tarefas", desc: "Às 8h: o que vence hoje ou está atrasado", icon: "bell" },
 ];

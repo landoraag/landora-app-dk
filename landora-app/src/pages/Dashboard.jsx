@@ -22,6 +22,7 @@ const PAGE_LOADERS = {
   Chat: () => import("../components/tabs/Chat"),
   Perfil: () => import("../components/tabs/Perfil"),
   Leads: () => import("../components/tabs/Leads"),
+  Site: () => import("../components/tabs/Site"),
   Tarefas: () => import("../components/tabs/Tarefas"),
   Agenda: () => import("../components/tabs/Agenda"),
   Metas: () => import("../components/tabs/Metas"),
@@ -36,6 +37,7 @@ const Relatorios = lazyPage(PAGE_LOADERS.Relatorios);
 const Chat = lazyPage(PAGE_LOADERS.Chat);
 const Perfil = lazyPage(PAGE_LOADERS.Perfil);
 const Leads = lazyPage(PAGE_LOADERS.Leads);
+const Site = lazyPage(PAGE_LOADERS.Site);
 const Tarefas = lazyPage(PAGE_LOADERS.Tarefas);
 const Agenda = lazyPage(PAGE_LOADERS.Agenda);
 const Metas = lazyPage(PAGE_LOADERS.Metas);
@@ -50,6 +52,7 @@ const PATH_LOADER = {
   "/chat": PAGE_LOADERS.Chat,
   "/perfil": PAGE_LOADERS.Perfil,
   "/leads": PAGE_LOADERS.Leads,
+  "/site": PAGE_LOADERS.Site,
   "/tarefas": PAGE_LOADERS.Tarefas,
   "/agenda": PAGE_LOADERS.Agenda,
   "/metas": PAGE_LOADERS.Metas,
@@ -89,6 +92,7 @@ const TABS = [
   { to: "/agenda", label: "Agenda", icon: "agenda" },
   { to: "/metas", label: "Metas", icon: "metas" },
   { to: "/leads", label: "Leads", icon: "leads" },
+  { to: "/site", label: "Site", icon: "site" },
   { to: "/prospeccao", label: "Prospecção", icon: "radar" },
   { to: "/clientes", label: "Clientes", icon: "clientes" },
   { to: "/vendas", label: "Vendas", icon: "vendas" },
@@ -365,6 +369,7 @@ export default function Dashboard() {
             <Route path="/metas" element={<Metas />} />
             <Route path="/prospeccao" element={<Prospeccao />} />
             <Route path="/leads" element={<Leads />} />
+            <Route path="/site" element={<Site />} />
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/vendas" element={<Vendas />} />
             <Route path="/financeiro" element={<Financeiro />} />
