@@ -211,3 +211,43 @@ export function parseImport(text) {
 export function sameKey(p) {
   return `${p.scheduledAt}|${(p.title || "").trim().toLowerCase() || (p.caption || "").slice(0, 60).toLowerCase()}`;
 }
+
+// ---------- Subir mídias em lote: descobre o post pelo nome do arquivo ----------
+// Exemplos que funcionam: "P1.mp4", "p2 final.mp4", "04.mp4", "#4 academia.mp4", "reel-10.mp4",
+// "03_slide1.png" (todas as imagens com 03 vão para o carrossel #3), ou palavras do nome do post.
+const norm = (t) =>
+  (t || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+
+function postCode(post) {
+  const m = (post.title || "").match(/^\s*(p\d+|#\d+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+
+export function matchFileToPost(fileName, posts) {
+  const base = norm(fileName.replace(/\.[a-z0-9]+$/i, ""));
+  const byCode = (code) => posts.find((p) => postCode(p) === code);
+  let m = base.match(/(?:^|[^a-z0-9])p\s?0?(\d{1,2})(?!\d)/);
+  if (m && byCode("p" + Number(m[1]))) return byCode("p" + Number(m[1]));
+  m = base.match(/^\s*#?\s*0?(\d{1,2})(?!\d)/) || base.match(/(?:#|reel|reels|post|carrossel|n)[\s_-]*0?(\d{1,2})(?!\d)/);
+  if (m && byCode("#" + Number(m[1]))) return byCode("#" + Number(m[1]));
+  // pelas palavras do nome do post
+  const words = new Set(base.split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+  const scored = posts
+    .map((p) => {
+      const tw = norm(p.title || p.caption?.split("\n")[0]).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+      return { p, score: tw.filter((w) => words.has(w)).length };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return null;
+  // uma palavra só vale quando nenhum outro post tem a mesma pontuação
+  if (scored[0].score >= 2 || scored.length === 1 || scored[1].score < scored[0].score) return scored[0].p;
+  return null;
+}
+
+export function naturalCompare(a, b) {
+  return a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" });
+}

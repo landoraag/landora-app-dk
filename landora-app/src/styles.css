@@ -3195,3 +3195,21 @@ html.has-pseudo-fs .telao-stage.is-fs { position: fixed; inset: 0; z-index: 1000
 .ig-import-err { font-size: 0.74rem; color: #fbbf24; margin: 0; }
 .ig-import-hint { font-size: 0.76rem; margin: 0; }
 .ig-btn-gray svg { vertical-align: -3px; }
+
+/* ---------- Conteúdos: subir mídias em lote ---------- */
+.ig-media-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; color: #5d6a85; text-align: center; padding: 20px; }
+.ig-media-empty span { color: var(--gray-soft); font-size: 0.86rem; }
+.ig-media-empty .ig-btn-blue { margin-top: 4px; }
+.ig-bulk-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 10px; padding: 8px 10px; animation: ig-up .35s ease both; animation-delay: var(--d); transition: background .2s; }
+.ig-bulk-row + .ig-bulk-row { border-top: 1px solid rgba(255,255,255,0.05); }
+.ig-bulk-row.ok { background: rgba(34,197,94,0.06); }
+.ig-bulk-row.err { background: rgba(239,68,68,0.08); }
+.ig-bulk-thumb { position: relative; width: 44px; height: 55px; border-radius: 6px; overflow: hidden; background: #1a1f29; }
+.ig-bulk-thumb img, .ig-bulk-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-bulk-name { min-width: 0; font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; flex-direction: column; }
+.ig-bulk-name small { color: #6b7384; font-size: 0.7rem; }
+.ig-bulk-row select { width: 100%; min-width: 0; border-radius: 10px; padding: 8px 10px; font-size: 0.78rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.ig-bulk-ok { justify-self: end; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: #04150a; display: inline-flex; align-items: center; justify-content: center; animation: ig-pop .35s ease both; }
+.ig-progress { height: 4px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+.ig-progress span { display: block; height: 100%; background: var(--gradient); transition: width .4s ease; }
+@media (max-width: 560px) { .ig-bulk-row { grid-template-columns: 44px minmax(0, 1fr); } .ig-bulk-row select, .ig-bulk-ok { grid-column: 1 / -1; } }

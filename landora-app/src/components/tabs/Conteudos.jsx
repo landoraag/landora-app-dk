@@ -35,6 +35,8 @@ import {
   nowLocalISO,
   parseImport,
   sameKey,
+  matchFileToPost,
+  naturalCompare,
   postStatus,
   relativeTime,
   shortDate,
@@ -252,7 +254,7 @@ async function swapDates(a, b) {
 }
 
 // ---------------------------------------------------------------- carrossel de mídia
-function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false }) {
+function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false, onAddMedia }) {
   const media = post.media || [];
   const [i, setI] = useState(0);
   const [burst, setBurst] = useState(0);
@@ -292,7 +294,24 @@ function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false }) {
       onTouchEnd={onTouchEnd}
       onClick={tap}
     >
-      {!m && <div className="ig-media-empty">Sem mídia</div>}
+      {!m && (
+        <div className="ig-media-empty">
+          <I name={formatOf(post) === "reels" ? "reels" : "image"} size={44} />
+          <span>Esse post ainda não tem mídia</span>
+          {onAddMedia && (
+            <button
+              type="button"
+              className="ig-btn-blue"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddMedia();
+              }}
+            >
+              <I name="plus" size={16} /> Adicionar vídeo ou imagens
+            </button>
+          )}
+        </div>
+      )}
       {m?.type === "video" ? (
         <video
           key={m.url}
@@ -701,7 +720,7 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
       )}
       <div className={"ig-viewer" + (formatOf(post) === "reels" ? " is-reels" : "")} onClick={(e) => e.stopPropagation()}>
         <div className="ig-viewer-media" key={post.id}>
-          <MediaCarousel post={post} fit="contain" onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
+          <MediaCarousel post={post} fit="contain" onAddMedia={onEdit} onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
         </div>
         <div className="ig-viewer-side">
           <PostHeader post={post} brand={brand}>
@@ -1443,6 +1462,153 @@ function ImportModal({ file, existing, onClose, onDone }) {
   );
 }
 
+// ---------------------------------------------------------------- subir mídias em lote
+function BulkMediaModal({ files, posts, onClose, onDone }) {
+  const [closing, setClosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const options = useMemo(() => [...posts].sort((a, b) => (a.scheduledAt || "").localeCompare(b.scheduledAt || "")), [posts]);
+  const [rows, setRows] = useState(() =>
+    [...files]
+      .filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"))
+      .sort((a, b) => naturalCompare(a.name, b.name))
+      .map((f) => ({
+        key: newId(),
+        file: f,
+        type: f.type.startsWith("video/") ? "video" : "image",
+        preview: URL.createObjectURL(f),
+        postId: matchFileToPost(f.name, posts)?.id || "",
+        status: "", // "" | "up" | "ok" | "err"
+      }))
+  );
+  useEffect(() => () => rows.forEach((r) => URL.revokeObjectURL(r.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = (r) => {
+    setClosing(true);
+    setTimeout(() => (r ? onDone(r) : onClose()), 220);
+  };
+  const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const ready = rows.filter((r) => r.postId);
+  const big = rows.find((r) => r.type === "video" && r.file.size > 100 * 1024 * 1024);
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    const results = {}; // postId -> [{order, media}]
+    const queue = ready.filter((r) => r.status !== "ok");
+    let failed = 0;
+    async function worker() {
+      while (queue.length) {
+        const r = queue.shift();
+        setRow(r.key, { status: "up" });
+        try {
+          if (r.type === "video" && r.file.size > 100 * 1024 * 1024) throw new Error("Vídeo acima de 100 MB");
+          const res =
+            r.type === "video" ? await uploadFile(r.file, FOLDER, "video") : await uploadImage(await shrinkImage(r.file, 2160, 0.9), FOLDER);
+          (results[r.postId] ||= []).push({ order: rows.indexOf(r), media: { url: res.url, type: r.type, publicId: res.publicId || null } });
+          setRow(r.key, { status: "ok" });
+        } catch (e) {
+          console.error(e);
+          failed++;
+          setRow(r.key, { status: "err" });
+        }
+      }
+    }
+    await Promise.all([worker(), worker()]);
+    try {
+      for (const [postId, list] of Object.entries(results)) {
+        const post = posts.find((p) => p.id === postId);
+        const add = list.sort((a, b) => a.order - b.order).map((x) => x.media);
+        const media = [...(post?.media || []), ...add].slice(0, MAX_MEDIA);
+        await updateDoc(doc(db, "contentPosts", postId), { media, updatedAt: serverTimestamp() });
+      }
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "Não deu para salvar nos posts.");
+      setBusy(false);
+      return;
+    }
+    if (failed) {
+      setError(`${failed} ${failed === 1 ? "arquivo não subiu" : "arquivos não subiram"}. Toque em "Tentar de novo".`);
+      setBusy(false);
+      return;
+    }
+    close({ count: ready.length, posts: Object.keys(results).length });
+  }
+
+  const sent = rows.filter((r) => r.status === "ok").length;
+  return createPortal(
+    <div className={"modal-backdrop ig-editor-backdrop" + (closing ? " closing" : "")} onClick={() => !busy && close()}>
+      <div className="modal-card ig-import" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-editor-top">
+          <button type="button" className="btn-link" onClick={() => close()} disabled={busy}>
+            Cancelar
+          </button>
+          <h3>Subir mídias</h3>
+          <button type="button" className="btn-link ig-share" onClick={run} disabled={busy || !ready.length}>
+            {busy ? (
+              <span className="ig-share-busy">
+                <span className="ig-mini-spin" /> {sent}/{ready.length}
+              </span>
+            ) : error ? (
+              "Tentar de novo"
+            ) : (
+              `Subir ${ready.length || ""}`
+            )}
+          </button>
+        </div>
+        <div className="ig-import-body">
+          <p className="ig-import-sum">
+            <b>{ready.length}</b> de {rows.length} {rows.length === 1 ? "arquivo ligado" : "arquivos ligados"} a um post
+          </p>
+          {busy && (
+            <div className="ig-progress">
+              <span style={{ width: `${ready.length ? (sent / ready.length) * 100 : 0}%` }} />
+            </div>
+          )}
+          <div className="ig-import-list">
+            {rows.map((r, i) => (
+              <div key={r.key} className={"ig-bulk-row " + r.status} style={{ "--d": Math.min(i, 20) * 25 + "ms" }}>
+                <span className="ig-bulk-thumb">
+                  {r.type === "video" ? <video src={r.preview} muted preload="metadata" /> : <img src={r.preview} alt="" />}
+                  {r.type === "video" && <span className="ig-strip-vid"><I name="play" size={10} /></span>}
+                  {r.status === "up" && <span className="ig-strip-loading"><span className="ig-mini-spin" /></span>}
+                </span>
+                <span className="ig-bulk-name" title={r.file.name}>
+                  {r.file.name}
+                  <small>{(r.file.size / 1048576).toFixed(1)} MB</small>
+                </span>
+                {r.status === "ok" ? (
+                  <span className="ig-bulk-ok">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path className="ig-check-path" d="m5 12 5 5 9-10" />
+                    </svg>
+                  </span>
+                ) : (
+                  <select value={r.postId} onChange={(e) => setRow(r.key, { postId: e.target.value })} disabled={busy}>
+                    <option value="">Não subir</option>
+                    {options.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {shortDate(p.scheduledAt)} — {p.title || (p.caption || "").split("\n")[0].slice(0, 40) || "Sem título"}
+                        {(p.media || []).length ? " (já tem mídia)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            ))}
+          </div>
+          {big && <p className="ig-import-err">"{big.file.name}" passa de 100 MB, o limite do Cloudinary gratuito. Comprima antes de subir.</p>}
+          {error && <p className="auth-error">{error}</p>}
+          <p className="muted ig-import-hint">
+            O app liga cada arquivo ao post pelo nome: P1.mp4, P2.mp4, 04.mp4, "#10 landing.mp4"… Imagens de carrossel com o mesmo número (03_1.png, 03_2.png) entram juntas, na ordem do nome. Confira e troque o post na lista se precisar.
+          </p>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 // ---------------------------------------------------------------- dados do perfil (topo)
 function ProfileEditor({ brand, onClose }) {
   const [form, setForm] = useState({ handle: brand.handle, name: brand.name, bio: brand.bio, link: brand.link, avatar: brand.avatar });
@@ -1550,6 +1716,8 @@ export default function Conteudos() {
   const known = useRef(null);
   const importRef = useRef(null);
   const [importFile, setImportFile] = useState(null);
+  const mediaRef = useRef(null);
+  const [bulkFiles, setBulkFiles] = useState(null);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -1674,6 +1842,21 @@ export default function Conteudos() {
             <button type="button" className="ig-btn-gray" onClick={() => importRef.current?.click()} title="Importar posts de um arquivo .json">
               <I name="upload" size={15} /> Importar
             </button>
+            <button type="button" className="ig-btn-gray" onClick={() => mediaRef.current?.click()} title="Escolher vários vídeos e imagens de uma vez">
+              <I name="image" size={15} /> Subir mídias
+            </button>
+            <input
+              ref={mediaRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                const f = [...(e.target.files || [])];
+                e.target.value = "";
+                if (f.length) setBulkFiles(f);
+              }}
+            />
             <input
               ref={importRef}
               type="file"
@@ -1820,6 +2003,17 @@ export default function Conteudos() {
             if (saved.posted) showToast(saved.isNew ? "Post registrado como postado" : "Post atualizado", "post");
             else if ((toDate(saved.scheduledAt) || 0) > new Date()) showToast(`Agendado para ${shortDate(saved.scheduledAt)}`, "schedule");
             else showToast(saved.isNew ? "Post planejado" : "Post atualizado", "post");
+          }}
+        />
+      )}
+      {bulkFiles && (
+        <BulkMediaModal
+          files={bulkFiles}
+          posts={posts}
+          onClose={() => setBulkFiles(null)}
+          onDone={({ count, posts: n }) => {
+            setBulkFiles(null);
+            showToast(`${count} ${count === 1 ? "mídia enviada" : "mídias enviadas"} para ${n} ${n === 1 ? "post" : "posts"}`, "post");
           }}
         />
       )}
