@@ -159,3 +159,55 @@ export function captionParts(text) {
 export function newId() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
+
+// ---------- Importar planejamento (arquivo .json) ----------
+// Aceita uma lista de posts ou { posts: [...] }. Cada post:
+//   { title, caption, format: "post"|"carrossel"|"reels", scheduledAt: "AAAA-MM-DDTHH:mm",
+//     pinned, posted, notes, coverUrl, media: [{ url, type: "image"|"video" }] }
+// Tudo é conferido e limpo antes de ir para o banco.
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+const httpsUrl = (v) => (typeof v === "string" && /^https:\/\/[^\s"'<>]+$/i.test(v) ? v.slice(0, 1000) : "");
+
+export function parseImport(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("O arquivo não é um JSON válido.");
+  }
+  const list = Array.isArray(data) ? data : Array.isArray(data?.posts) ? data.posts : null;
+  if (!list) throw new Error('O JSON precisa ser uma lista de posts ou ter um campo "posts".');
+  if (list.length > 300) throw new Error("No máximo 300 posts por arquivo.");
+  const posts = [];
+  const skipped = [];
+  list.forEach((raw, i) => {
+    if (!raw || typeof raw !== "object") return skipped.push(`#${i + 1}: não é um post`);
+    let when = str(raw.scheduledAt, 16);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(when)) when += "T18:30";
+    if (!ISO_RE.test(when) || !toDate(when)) return skipped.push(`#${i + 1}: data inválida (use AAAA-MM-DDTHH:mm)`);
+    const media = (Array.isArray(raw.media) ? raw.media : [])
+      .slice(0, MAX_MEDIA)
+      .map((m) => ({ url: httpsUrl(m?.url), type: m?.type === "video" ? "video" : "image", publicId: null }))
+      .filter((m) => m.url);
+    const format = FORMATS.some((f) => f.key === raw.format) ? raw.format : media.length > 1 ? "carrossel" : "post";
+    posts.push({
+      title: str(raw.title, 120).trim(),
+      caption: str(raw.caption, CAPTION_MAX),
+      notes: str(raw.notes, 5000),
+      format,
+      media,
+      coverIndex: 0,
+      coverUrl: httpsUrl(raw.coverUrl) || null,
+      scheduledAt: when,
+      posted: raw.posted === true,
+      pinned: raw.pinned === true,
+    });
+  });
+  return { posts, skipped };
+}
+
+// mesmo post já existe? (mesmo dia/horário e mesmo título ou mesma legenda)
+export function sameKey(p) {
+  return `${p.scheduledAt}|${(p.title || "").trim().toLowerCase() || (p.caption || "").slice(0, 60).toLowerCase()}`;
+}

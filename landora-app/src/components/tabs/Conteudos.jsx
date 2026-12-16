@@ -33,6 +33,8 @@ import {
   monthName,
   newId,
   nowLocalISO,
+  parseImport,
+  sameKey,
   postStatus,
   relativeTime,
   shortDate,
@@ -183,6 +185,20 @@ function I({ name, size = 24, filled = false }) {
         <svg {...p}>
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
           <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg {...p}>
+          <path d="M12 15V3M7 8l5-5 5 5" />
+          <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+        </svg>
+      );
+    case "note":
+      return (
+        <svg {...p}>
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
+          <path d="M14 3v6h6M8 13h8M8 17h5" />
         </svg>
       );
     case "trash":
@@ -703,6 +719,7 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
             />
           </PostHeader>
           <div className="ig-viewer-scroll">
+            {post.title && <div className="ig-post-title">{post.title}</div>}
             {post.caption && (
               <div className="ig-comment ig-caption-row">
                 <Avatar src={brand.avatar} name={brand.handle} size={28} />
@@ -714,6 +731,14 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
                   </div>
                 </div>
               </div>
+            )}
+            {post.notes && (
+              <details className="ig-notes">
+                <summary>
+                  <I name="note" size={14} /> Notas de produção
+                </summary>
+                <p>{post.notes}</p>
+              </details>
             )}
             <CommentsList post={post} uid={user.uid} onReply={reply} />
             {!(post.comments || []).length && <p className="ig-no-comments muted">Nenhum comentário ainda. Use para dar ideias e pedir ajustes.</p>}
@@ -772,7 +797,11 @@ function GridTile({ post, index = 0, fresh, exiting, onOpen, clean, dragging, on
       }}
       onDragEnd={onDragEnd}
     >
-      {coverOf(post) ? <img src={coverOf(post, 480)} alt="" loading="lazy" draggable={false} /> : <span className="ig-tile-empty"><I name="image" /></span>}
+      {coverOf(post) ? <img src={coverOf(post, 480)} alt="" loading="lazy" draggable={false} /> : <span className="ig-tile-empty">
+          <I name={fmt === "reels" ? "reels" : fmt === "carrossel" ? "carousel" : "image"} size={22} />
+          {post.title && <b>{post.title}</b>}
+          <small>Falta a mídia</small>
+        </span>}
       <span className="ig-tile-icons">
         {post.pinned && <I name="pin" size={16} />}
         {fmt === "carrossel" && <I name="carousel" size={18} />}
@@ -884,6 +913,8 @@ function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
   const [coverIndex, setCoverIndex] = useState(post?.coverIndex || 0);
   const [coverUrl, setCoverUrl] = useState(post?.coverUrl || "");
   const [caption, setCaption] = useState(post?.caption || "");
+  const [title, setTitle] = useState(post?.title || "");
+  const [notes, setNotes] = useState(post?.notes || "");
   const [format, setFormat] = useState(post?.format || "");
   const [when, setWhen] = useState(post?.scheduledAt || defaultDate || nowLocalISO());
   const [posted, setPosted] = useState(post ? !!post.posted : null); // null = decide pela data
@@ -996,6 +1027,8 @@ function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
     setError("");
     const payload = {
       caption: caption.slice(0, CAPTION_MAX),
+      title: title.trim().slice(0, 120),
+      notes: notes.slice(0, 5000),
       format: fmt,
       media: media.map(({ url, type, publicId }) => ({ url, type, publicId: publicId || null })),
       coverIndex: Math.min(coverIndex, Math.max(0, media.length - 1)),
@@ -1150,6 +1183,7 @@ function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
               <Avatar src={profile?.photoURL} name={profile?.nickname} size={28} />
               <b>{profile?.nickname}</b>
             </div>
+            <input className="ig-title-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nome do post (só aparece aqui no app)" maxLength={120} />
             <div className={"ig-caption-box" + (caption.length > CAPTION_MAX * 0.9 ? " near" : "")}>
               <textarea
                 className="ig-caption-input"
@@ -1280,8 +1314,128 @@ function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
               </label>
             </div>
 
+            <div className="ig-field">
+              <span>Notas de produção</span>
+              <div className="ig-caption-box">
+                <textarea className="ig-caption-input ig-notes-input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Roteiro, gancho, textos dos slides…" rows={4} />
+              </div>
+            </div>
+
             {error && <p className="auth-error">{error}</p>}
           </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ---------------------------------------------------------------- importar .json
+function ImportModal({ file, existing, onClose, onDone }) {
+  const { user, profile } = useAuth();
+  const [state, setState] = useState({ loading: true });
+  const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const close = (r) => {
+    setClosing(true);
+    setTimeout(() => (r ? onDone(r) : onClose()), 220);
+  };
+
+  useEffect(() => {
+    file
+      .text()
+      .then((text) => {
+        const { posts, skipped } = parseImport(text);
+        const have = new Set(existing.map(sameKey));
+        const fresh = posts.filter((p) => !have.has(sameKey(p)));
+        const sorted = [...fresh].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+        setState({ posts: sorted, dupes: posts.length - fresh.length, skipped });
+      })
+      .catch((e) => setState({ error: e.message || "Não deu para ler o arquivo." }));
+  }, [file, existing]);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const pinnedNow = existing.filter((p) => p.pinned).length;
+      let room = Math.max(0, MAX_PINNED - pinnedNow);
+      const list = state.posts.map((p) => {
+        const pinned = p.pinned && room > 0;
+        if (pinned) room--;
+        return { ...p, pinned };
+      });
+      for (let i = 0; i < list.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const p of list.slice(i, i + 400)) {
+          batch.set(doc(collection(db, "contentPosts")), {
+            ...p,
+            likes: [],
+            comments: [],
+            createdBy: user.uid,
+            createdByNickname: profile?.nickname || "",
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      close({ count: list.length });
+    } catch (e) {
+      console.error(e);
+      setState((s) => ({ ...s, error: e.message || "Não deu para importar." }));
+      setBusy(false);
+    }
+  }
+
+  const n = state.posts?.length || 0;
+  return createPortal(
+    <div className={"modal-backdrop ig-editor-backdrop" + (closing ? " closing" : "")} onClick={() => !busy && close()}>
+      <div className="modal-card ig-import" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-editor-top">
+          <button type="button" className="btn-link" onClick={() => close()} disabled={busy}>
+            Cancelar
+          </button>
+          <h3>Importar planejamento</h3>
+          <button type="button" className="btn-link ig-share" onClick={run} disabled={busy || !n}>
+            {busy ? (
+              <span className="ig-share-busy">
+                <span className="ig-mini-spin" /> Importando
+              </span>
+            ) : (
+              `Importar ${n || ""}`
+            )}
+          </button>
+        </div>
+        <div className="ig-import-body">
+          <p className="ig-import-file">
+            <I name="upload" size={14} /> {file.name}
+          </p>
+          {state.loading && (
+            <div className="tab-loading">
+              <div className="spinner" />
+            </div>
+          )}
+          {state.error && <p className="auth-error">{state.error}</p>}
+          {state.posts && (
+            <>
+              <p className="ig-import-sum">
+                <b>{n}</b> {n === 1 ? "post novo" : "posts novos"}
+                {state.dupes > 0 && <span className="muted"> · {state.dupes} já estavam no app e serão pulados</span>}
+                {state.skipped.length > 0 && <span className="warn"> · {state.skipped.length} com erro</span>}
+              </p>
+              <div className="ig-import-list">
+                {state.posts.map((p, i) => (
+                  <div key={i} className="ig-import-row" style={{ "--d": Math.min(i, 20) * 25 + "ms" }}>
+                    <span className="ig-import-date">{shortDate(p.scheduledAt)}</span>
+                    <span className={"ig-import-fmt " + p.format}>{FORMATS.find((f) => f.key === p.format)?.label}</span>
+                    <span className="ig-import-title">{p.title || (p.caption || "").split("\n")[0] || "Sem título"}</span>
+                    {p.pinned && <I name="pin" size={12} />}
+                  </div>
+                ))}
+              </div>
+              {state.skipped.length > 0 && <p className="ig-import-err">{state.skipped.join(" · ")}</p>}
+              <p className="muted ig-import-hint">Os posts entram sem imagem. Abra cada um e suba o vídeo ou as imagens quando estiverem prontos.</p>
+            </>
+          )}
         </div>
       </div>
     </div>,
@@ -1394,6 +1548,8 @@ export default function Conteudos() {
   const [exiting, setExiting] = useState(() => new Set());
   const [fresh, setFresh] = useState(() => new Set());
   const known = useRef(null);
+  const importRef = useRef(null);
+  const [importFile, setImportFile] = useState(null);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -1515,6 +1671,20 @@ export default function Conteudos() {
             <button type="button" className="ig-btn-gray" onClick={() => setProfileOpen(true)}>
               Editar perfil
             </button>
+            <button type="button" className="ig-btn-gray" onClick={() => importRef.current?.click()} title="Importar posts de um arquivo .json">
+              <I name="upload" size={15} /> Importar
+            </button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) setImportFile(f);
+              }}
+            />
             <button type="button" className="ig-btn-blue" onClick={() => setEditor({})}>
               <I name="plus" size={16} /> Novo post
             </button>
@@ -1650,6 +1820,19 @@ export default function Conteudos() {
             if (saved.posted) showToast(saved.isNew ? "Post registrado como postado" : "Post atualizado", "post");
             else if ((toDate(saved.scheduledAt) || 0) > new Date()) showToast(`Agendado para ${shortDate(saved.scheduledAt)}`, "schedule");
             else showToast(saved.isNew ? "Post planejado" : "Post atualizado", "post");
+          }}
+        />
+      )}
+      {importFile && (
+        <ImportModal
+          file={importFile}
+          existing={posts}
+          onClose={() => setImportFile(null)}
+          onDone={({ count }) => {
+            setImportFile(null);
+            setView("grade");
+            setFilter("todos");
+            showToast(`${count} ${count === 1 ? "post importado" : "posts importados"}`, "post");
           }}
         />
       )}
