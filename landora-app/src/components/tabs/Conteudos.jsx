@@ -1,0 +1,1525 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
+import { db } from "../../lib/firebase";
+import { useCollection } from "../../lib/useCollection";
+import { useAuth } from "../../context/AuthContext";
+import { uploadFile, uploadImage } from "../../lib/cloudinary";
+import { shrinkImage } from "../../lib/image";
+import Avatar from "../Avatar";
+import {
+  CAPTION_MAX,
+  FORMATS,
+  MAX_MEDIA,
+  MAX_PINNED,
+  WEEKDAYS_SHORT,
+  captionParts,
+  coverOf,
+  dayKey,
+  formatOf,
+  imageThumb,
+  longDate,
+  monthName,
+  newId,
+  nowLocalISO,
+  postStatus,
+  relativeTime,
+  shortDate,
+  sortForGrid,
+  toDate,
+  videoThumb,
+} from "../../lib/content";
+
+const FOLDER = "landora/conteudos";
+
+// ---------------------------------------------------------------- ícones (traço, estilo Instagram)
+function I({ name, size = 24, filled = false }) {
+  const p = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+  switch (name) {
+    case "heart":
+      return (
+        <svg {...p} fill={filled ? "currentColor" : "none"}>
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
+      );
+    case "comment":
+      return (
+        <svg {...p}>
+          <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+        </svg>
+      );
+    case "send":
+      return (
+        <svg {...p}>
+          <path d="m22 2-7 20-4-9-9-4Z" />
+          <path d="M22 2 11 13" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="10" fill={filled ? "currentColor" : "none"} />
+          <path d="m8 12 3 3 5-6" stroke={filled ? "#000" : "currentColor"} />
+        </svg>
+      );
+    case "grid":
+      return (
+        <svg {...p}>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+        </svg>
+      );
+    case "reels":
+      return (
+        <svg {...p}>
+          <rect x="2" y="2" width="20" height="20" rx="5" />
+          <path d="M2 8h20M8 2l3 6M14 2l3 6" />
+          <path d="m10 12 5 3-5 3Z" fill="currentColor" />
+        </svg>
+      );
+    case "feed":
+      return (
+        <svg {...p}>
+          <rect x="3" y="3" width="18" height="7" rx="1.5" />
+          <rect x="3" y="14" width="18" height="7" rx="1.5" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...p}>
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "carousel":
+      return (
+        <svg {...p} fill="currentColor" stroke="none">
+          <path d="M8 2h11a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-1V8a3 3 0 0 0-3-3H5a3 3 0 0 1 3-3Z" opacity=".9" />
+          <rect x="2" y="7" width="15" height="15" rx="3" />
+        </svg>
+      );
+    case "play":
+      return (
+        <svg {...p} fill="currentColor" stroke="none">
+          <path d="M7 4v16l13-8Z" />
+        </svg>
+      );
+    case "pin":
+      return (
+        <svg {...p} fill="currentColor" stroke="none">
+          <path d="M16 3a1 1 0 0 1 .7 1.7L15.4 6l2.6 5 1.3-1.3a1 1 0 0 1 1.4 1.4l-3.5 3.5 4.1 4.1a1 1 0 0 1-1.4 1.4l-4.1-4.1-3.5 3.5a1 1 0 0 1-1.4-1.4l1.3-1.3-5-2.6-1.3 1.3A1 1 0 0 1 3 13.3L13.3 3A1 1 0 0 1 16 3Z" />
+        </svg>
+      );
+    case "clock":
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case "more":
+      return (
+        <svg {...p} fill="currentColor" stroke="none">
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      );
+    case "left":
+      return (
+        <svg {...p}>
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      );
+    case "right":
+      return (
+        <svg {...p}>
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      );
+    case "x":
+      return (
+        <svg {...p}>
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      );
+    case "plus":
+      return (
+        <svg {...p}>
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case "image":
+      return (
+        <svg {...p}>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-5-5L5 21" />
+        </svg>
+      );
+    case "eye":
+      return (
+        <svg {...p}>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+    case "star":
+      return (
+        <svg {...p} fill={filled ? "currentColor" : "none"}>
+          <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------- ações no banco
+async function toggleLike(post, uid) {
+  const liked = (post.likes || []).includes(uid);
+  await updateDoc(doc(db, "contentPosts", post.id), { likes: liked ? arrayRemove(uid) : arrayUnion(uid) });
+}
+
+async function addComment(post, user, profile, text) {
+  const clean = text.trim();
+  if (!clean) return;
+  await updateDoc(doc(db, "contentPosts", post.id), {
+    comments: arrayUnion({
+      id: newId(),
+      uid: user.uid,
+      nickname: profile?.nickname || user.email,
+      photoURL: profile?.photoURL || null,
+      text: clean.slice(0, 1000),
+      at: Date.now(),
+    }),
+  });
+}
+
+async function removeComment(post, c) {
+  await updateDoc(doc(db, "contentPosts", post.id), { comments: arrayRemove(c) });
+}
+
+async function swapDates(a, b) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "contentPosts", a.id), { scheduledAt: b.scheduledAt, updatedAt: serverTimestamp() });
+  batch.update(doc(db, "contentPosts", b.id), { scheduledAt: a.scheduledAt, updatedAt: serverTimestamp() });
+  await batch.commit();
+}
+
+// ---------------------------------------------------------------- carrossel de mídia
+function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false }) {
+  const media = post.media || [];
+  const [i, setI] = useState(0);
+  const [burst, setBurst] = useState(0);
+  const touch = useRef(null);
+  const lastTap = useRef(0);
+  const isReels = formatOf(post) === "reels";
+
+  useEffect(() => setI(0), [post.id]);
+  const idx = Math.min(i, Math.max(0, media.length - 1));
+  const m = media[idx];
+
+  function tap() {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      setBurst((b) => b + 1);
+      onDoubleTap?.();
+      lastTap.current = 0;
+    } else lastTap.current = now;
+  }
+
+  function onTouchStart(e) {
+    touch.current = e.touches[0].clientX;
+  }
+  function onTouchEnd(e) {
+    if (touch.current == null) return;
+    const dx = e.changedTouches[0].clientX - touch.current;
+    touch.current = null;
+    if (Math.abs(dx) < 40) return;
+    if (dx < 0) setI((v) => Math.min(media.length - 1, v + 1));
+    else setI((v) => Math.max(0, v - 1));
+  }
+
+  return (
+    <div
+      className={"ig-media" + (isReels ? " reels" : "") + (fit === "contain" ? " contain" : "")}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onClick={tap}
+    >
+      {!m && <div className="ig-media-empty">Sem mídia</div>}
+      {m?.type === "video" ? (
+        <video
+          key={m.url}
+          src={m.url}
+          poster={(post.coverUrl && idx === 0 ? imageThumb(post.coverUrl, 1080) : videoThumb(m.url, 1080)) || undefined}
+          controls
+          playsInline
+          loop
+          muted={autoPlay}
+          autoPlay={autoPlay}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={() => {
+            setBurst((b) => b + 1);
+            onDoubleTap?.();
+          }}
+        />
+      ) : m ? (
+        <img key={m.url} src={imageThumb(m.url, 1440)} alt="" draggable={false} />
+      ) : null}
+
+      {burst > 0 && (
+        <span key={burst} className="ig-burst">
+          <I name="heart" size={96} filled />
+        </span>
+      )}
+
+      {media.length > 1 && (
+        <>
+          <span className="ig-counter">
+            {idx + 1}/{media.length}
+          </span>
+          {idx > 0 && (
+            <button
+              type="button"
+              className="ig-nav left"
+              onClick={(e) => {
+                e.stopPropagation();
+                setI(idx - 1);
+              }}
+              aria-label="Anterior"
+            >
+              <I name="left" size={18} />
+            </button>
+          )}
+          {idx < media.length - 1 && (
+            <button
+              type="button"
+              className="ig-nav right"
+              onClick={(e) => {
+                e.stopPropagation();
+                setI(idx + 1);
+              }}
+              aria-label="Próxima"
+            >
+              <I name="right" size={18} />
+            </button>
+          )}
+        </>
+      )}
+      {media.length > 1 && (
+        <div className="ig-dots">
+          {media.map((_, k) => (
+            <span key={k} className={k === idx ? "on" : ""} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- partes do post
+function Caption({ text, nick, clamp = false }) {
+  const [open, setOpen] = useState(!clamp);
+  if (!text) return null;
+  const long = text.length > 125 || text.split("\n").length > 2;
+  const shown = open || !long ? text : text.slice(0, 120).split("\n").slice(0, 2).join("\n");
+  return (
+    <div className="ig-caption">
+      <b>{nick}</b>{" "}
+      {captionParts(shown).map((p, k) =>
+        p.tag ? (
+          <span key={k} className="ig-tag">
+            {p.t}
+          </span>
+        ) : (
+          <span key={k}>{p.t}</span>
+        )
+      )}
+      {!open && long && (
+        <>
+          … <button type="button" className="ig-more-btn" onClick={() => setOpen(true)}>mais</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LikesLine({ post, usersById, uid }) {
+  const likes = post.likes || [];
+  if (!likes.length) return <div className="ig-likes muted">Seja o primeiro a curtir</div>;
+  const names = likes.map((id) => (id === uid ? "você" : usersById[id]?.nickname || "alguém"));
+  return (
+    <div className="ig-likes">
+      {likes.length === 1 ? (
+        <>
+          Curtido por <b>{names[0]}</b>
+        </>
+      ) : (
+        <>
+          Curtido por <b>{names[0]}</b> e <b>{likes.length - 1 === 1 ? names[1] : `outras ${likes.length - 1} pessoas`}</b>
+        </>
+      )}
+    </div>
+  );
+}
+
+function StatusChip({ post }) {
+  const s = postStatus(post);
+  return <span className={"ig-status " + s.key}>{s.label}</span>;
+}
+
+function ActionsRow({ post, uid, onComment, onToast }) {
+  const liked = (post.likes || []).includes(uid);
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(post.caption || "");
+      onToast?.("Legenda copiada");
+    } catch {
+      onToast?.("Não deu para copiar");
+    }
+  }
+  async function togglePosted() {
+    await updateDoc(doc(db, "contentPosts", post.id), { posted: !post.posted, updatedAt: serverTimestamp() });
+    onToast?.(post.posted ? "Voltou para não postado" : "Marcado como postado");
+  }
+  return (
+    <div className="ig-actions">
+      <button type="button" className={"ig-act" + (liked ? " liked" : "")} onClick={() => toggleLike(post, uid)} aria-label="Curtir" title="Curtir">
+        <I name="heart" filled={liked} />
+      </button>
+      <button type="button" className="ig-act" onClick={onComment} aria-label="Comentar" title="Comentar">
+        <I name="comment" />
+      </button>
+      <button type="button" className="ig-act" onClick={copyCaption} aria-label="Copiar legenda" title="Copiar legenda">
+        <I name="send" />
+      </button>
+      <span className="ig-act-spacer" />
+      <button
+        type="button"
+        className={"ig-act" + (post.posted ? " posted" : "")}
+        onClick={togglePosted}
+        aria-label={post.posted ? "Postado" : "Marcar como postado"}
+        title={post.posted ? "Postado (clique para desfazer)" : "Marcar como postado"}
+      >
+        <I name="check" filled={!!post.posted} />
+      </button>
+    </div>
+  );
+}
+
+function CommentsList({ post, uid, onReply, limit = 0 }) {
+  const all = [...(post.comments || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+  const list = limit ? all.slice(-limit) : all;
+  return (
+    <div className="ig-comments">
+      {list.map((c) => (
+        <div key={c.id} className="ig-comment">
+          <Avatar src={c.photoURL} name={c.nickname} size={28} />
+          <div className="ig-comment-body">
+            <div>
+              <b>{c.nickname}</b>{" "}
+              {captionParts(c.text).map((p, k) =>
+                p.tag ? (
+                  <span key={k} className="ig-tag">
+                    {p.t}
+                  </span>
+                ) : (
+                  <span key={k}>{p.t}</span>
+                )
+              )}
+            </div>
+            <div className="ig-comment-meta">
+              <span>{relativeTime(new Date(c.at || 0).toISOString())}</span>
+              <button type="button" onClick={() => onReply?.(c.nickname)}>
+                Responder
+              </button>
+              {c.uid === uid && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm("Apagar este comentário?")) removeComment(post, c);
+                  }}
+                >
+                  Apagar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CommentBox({ post, inputRef }) {
+  const { user, profile } = useAuth();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      await addComment(post, user, profile, text);
+      setText("");
+    } catch (err) {
+      console.error(err);
+      alert("Não deu para comentar. Tente de novo.");
+    }
+    setBusy(false);
+  }
+  return (
+    <form className="ig-comment-box" onSubmit={send}>
+      <Avatar src={profile?.photoURL} name={profile?.nickname} size={28} />
+      <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Adicione um comentário…" maxLength={1000} />
+      <button type="submit" disabled={!text.trim() || busy}>
+        Publicar
+      </button>
+    </form>
+  );
+}
+
+function PostMenu({ post, neighbors, onEdit, onClose, onToast, pinnedCount }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  async function run(fn) {
+    setOpen(false);
+    try {
+      await fn();
+    } catch (e) {
+      console.error(e);
+      alert("Não deu certo. Tente de novo.");
+    }
+  }
+
+  return (
+    <div className="ig-menu-wrap" ref={ref}>
+      <button type="button" className="ig-icon-btn" onClick={() => setOpen((v) => !v)} aria-label="Mais opções">
+        <I name="more" size={20} />
+      </button>
+      {open && (
+        <div className="ig-menu">
+          <button type="button" onClick={() => (setOpen(false), onEdit())}>
+            Editar
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              run(async () => {
+                if (!post.pinned && pinnedCount >= MAX_PINNED) {
+                  alert(`Dá para fixar no máximo ${MAX_PINNED} posts (igual ao Instagram).`);
+                  return;
+                }
+                await updateDoc(doc(db, "contentPosts", post.id), { pinned: !post.pinned });
+              })
+            }
+          >
+            {post.pinned ? "Desafixar do perfil" : "Fixar no perfil"}
+          </button>
+          {neighbors.newer && (
+            <button type="button" onClick={() => run(() => swapDates(post, neighbors.newer).then(() => onToast?.("Posição trocada")))}>
+              ← Trocar com o anterior
+            </button>
+          )}
+          {neighbors.older && (
+            <button type="button" onClick={() => run(() => swapDates(post, neighbors.older).then(() => onToast?.("Posição trocada")))}>
+              Trocar com o próximo →
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              run(async () => {
+                const { id, likes, comments, createdAt, updatedAt, ...rest } = post;
+                await addDoc(collection(db, "contentPosts"), { ...rest, posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
+                onToast?.("Post duplicado");
+              })
+            }
+          >
+            Duplicar
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() =>
+              run(async () => {
+                if (!confirm("Excluir este post do planejamento?")) return;
+                await deleteDoc(doc(db, "contentPosts", post.id));
+                onClose?.();
+              })
+            }
+          >
+            Excluir
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PostHeader({ post, brand, children }) {
+  return (
+    <div className="ig-post-head">
+      <Avatar src={brand.avatar} name={brand.handle} size={32} />
+      <div className="ig-post-head-txt">
+        <b>{brand.handle}</b>
+        <span className="muted">
+          {post.pinned && (
+            <span className="ig-pinned-txt">
+              <I name="pin" size={11} /> Fixado ·{" "}
+            </span>
+          )}
+          {shortDate(post.scheduledAt)}
+        </span>
+      </div>
+      <StatusChip post={post} />
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- post aberto (modal)
+function PostViewer({ post, list, brand, usersById, onClose, onOpen, onEdit, onToast, pinnedCount }) {
+  const { user } = useAuth();
+  const inputRef = useRef(null);
+  const pos = list.findIndex((p) => p.id === post.id);
+  const prev = pos > 0 ? list[pos - 1] : null;
+  const next = pos >= 0 && pos < list.length - 1 ? list[pos + 1] : null;
+
+  // vizinhos para trocar a posição (sem contar os fixados)
+  const free = list.filter((p) => !p.pinned);
+  const fpos = free.findIndex((p) => p.id === post.id);
+  const neighbors = post.pinned ? {} : { newer: fpos > 0 ? free[fpos - 1] : null, older: fpos >= 0 ? free[fpos + 1] || null : null };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft" && prev) onOpen(prev);
+      if (e.key === "ArrowRight" && next) onOpen(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prev, next, onClose, onOpen]);
+
+  function reply(nick) {
+    const el = inputRef.current;
+    if (!el) return;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(el, `@${nick.replace(/\s+/g, "")} `);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.focus();
+  }
+
+  return createPortal(
+    <div className="ig-viewer-backdrop" onClick={onClose}>
+      <button type="button" className="ig-viewer-close" onClick={onClose} aria-label="Fechar">
+        <I name="x" size={28} />
+      </button>
+      {prev && (
+        <button
+          type="button"
+          className="ig-viewer-step left"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(prev);
+          }}
+          aria-label="Post anterior"
+        >
+          <I name="left" size={22} />
+        </button>
+      )}
+      {next && (
+        <button
+          type="button"
+          className="ig-viewer-step right"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(next);
+          }}
+          aria-label="Próximo post"
+        >
+          <I name="right" size={22} />
+        </button>
+      )}
+      <div className={"ig-viewer" + (formatOf(post) === "reels" ? " is-reels" : "")} onClick={(e) => e.stopPropagation()}>
+        <div className="ig-viewer-media">
+          <MediaCarousel post={post} fit="contain" onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
+        </div>
+        <div className="ig-viewer-side">
+          <PostHeader post={post} brand={brand}>
+            <PostMenu post={post} neighbors={neighbors} onEdit={onEdit} onClose={onClose} onToast={onToast} pinnedCount={pinnedCount} />
+          </PostHeader>
+          <div className="ig-viewer-scroll">
+            {post.caption && (
+              <div className="ig-comment ig-caption-row">
+                <Avatar src={brand.avatar} name={brand.handle} size={28} />
+                <div className="ig-comment-body">
+                  <Caption text={post.caption} nick={brand.handle} />
+                  <div className="ig-comment-meta">
+                    <span>{relativeTime(post.scheduledAt)}</span>
+                    {post.createdByNickname && <span>planejado por {post.createdByNickname}</span>}
+                  </div>
+                </div>
+              </div>
+            )}
+            <CommentsList post={post} uid={user.uid} onReply={reply} />
+            {!(post.comments || []).length && <p className="ig-no-comments muted">Nenhum comentário ainda. Use para dar ideias e pedir ajustes.</p>}
+          </div>
+          <div className="ig-viewer-foot">
+            <ActionsRow post={post} uid={user.uid} onComment={() => inputRef.current?.focus()} onToast={onToast} />
+            <LikesLine post={post} usersById={usersById} uid={user.uid} />
+            <div className="ig-date">
+              <I name="clock" size={12} /> {post.posted ? "Postado em " : "Planejado para "}
+              {longDate(post.scheduledAt)}
+            </div>
+            <CommentBox post={post} inputRef={inputRef} />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ---------------------------------------------------------------- post no feed (rolagem)
+function FeedCard({ post, brand, usersById, onOpen, onToast }) {
+  const { user } = useAuth();
+  const inputRef = useRef(null);
+  const count = (post.comments || []).length;
+  return (
+    <article className="ig-card">
+      <PostHeader post={post} brand={brand} />
+      <MediaCarousel post={post} onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
+      <div className="ig-card-body">
+        <ActionsRow post={post} uid={user.uid} onComment={() => inputRef.current?.focus()} onToast={onToast} />
+        <LikesLine post={post} usersById={usersById} uid={user.uid} />
+        <Caption text={post.caption} nick={brand.handle} clamp />
+        {count > 2 && (
+          <button type="button" className="ig-see-comments" onClick={() => onOpen(post)}>
+            Ver todos os {count} comentários
+          </button>
+        )}
+        <CommentsList post={post} uid={user.uid} limit={2} onReply={() => onOpen(post)} />
+        <div className="ig-date">{relativeTime(post.scheduledAt).toUpperCase()}</div>
+      </div>
+      <CommentBox post={post} inputRef={inputRef} />
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------- miniatura da grade
+function GridTile({ post, onOpen, clean, dragging, onDragStart, onDropOn, onDragEnd }) {
+  const fmt = formatOf(post);
+  const status = postStatus(post);
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={"ig-tile" + (dragging === post.id ? " dragging" : "") + (over ? " over" : "") + (clean ? "" : " st-" + status.key)}
+      onClick={() => onOpen(post)}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(post))}
+      draggable={!post.pinned}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart(post);
+      }}
+      onDragOver={(e) => {
+        if (!dragging || dragging === post.id || post.pinned) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        onDropOn(post);
+      }}
+      onDragEnd={onDragEnd}
+    >
+      {coverOf(post) ? <img src={coverOf(post, 480)} alt="" loading="lazy" draggable={false} /> : <span className="ig-tile-empty"><I name="image" /></span>}
+      <span className="ig-tile-icons">
+        {post.pinned && <I name="pin" size={16} />}
+        {fmt === "carrossel" && <I name="carousel" size={18} />}
+        {fmt === "reels" && <I name="reels" size={18} />}
+      </span>
+      {!clean && (
+        <span className={"ig-tile-badge " + status.key}>
+          {status.key === "agendado" || status.key === "hoje" ? <I name="clock" size={11} /> : null}
+          {status.key === "postado" ? "✓ " : ""}
+          {shortDate(post.scheduledAt)}
+        </span>
+      )}
+      <span className="ig-tile-hover">
+        <span>
+          <I name="heart" size={18} filled /> {(post.likes || []).length}
+        </span>
+        <span>
+          <I name="comment" size={18} /> {(post.comments || []).length}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- calendário
+function CalendarView({ posts, onOpen, onNew }) {
+  const [cursor, setCursor] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
+  const byDay = useMemo(() => {
+    const map = {};
+    for (const p of posts) (map[dayKey(p.scheduledAt)] ||= []).push(p);
+    for (const k in map) map[k].sort((a, b) => (a.scheduledAt || "").localeCompare(b.scheduledAt || ""));
+    return map;
+  }, [posts]);
+
+  const first = new Date(cursor.y, cursor.m, 1);
+  const start = new Date(first);
+  start.setDate(1 - first.getDay());
+  const cells = Array.from({ length: 42 }, (_, k) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + k);
+    return d;
+  });
+  const today = dayKey(nowLocalISO());
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const move = (n) => setCursor(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }));
+  const monthCount = posts.filter((p) => (p.scheduledAt || "").startsWith(`${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`)).length;
+
+  return (
+    <div className="ig-cal">
+      <div className="ig-cal-head">
+        <button type="button" className="ig-icon-btn" onClick={() => move(-1)} aria-label="Mês anterior">
+          <I name="left" size={20} />
+        </button>
+        <div className="ig-cal-title">
+          {monthName(cursor.m)} {cursor.y}
+          <span className="muted"> · {monthCount} {monthCount === 1 ? "post" : "posts"}</span>
+        </div>
+        <button type="button" className="ig-icon-btn" onClick={() => move(1)} aria-label="Próximo mês">
+          <I name="right" size={20} />
+        </button>
+      </div>
+      <div className="ig-cal-grid">
+        {WEEKDAYS_SHORT.map((w) => (
+          <div key={w} className="ig-cal-wd">
+            {w}
+          </div>
+        ))}
+        {cells.map((d) => {
+          const key = iso(d);
+          const list = byDay[key] || [];
+          return (
+            <div key={key} className={"ig-cal-cell" + (d.getMonth() !== cursor.m ? " out" : "") + (key === today ? " today" : "")}>
+              <div className="ig-cal-day">
+                <span>{d.getDate()}</span>
+                <button type="button" className="ig-cal-add" onClick={() => onNew(`${key}T18:00`)} aria-label="Novo post neste dia" title="Novo post neste dia">
+                  <I name="plus" size={14} />
+                </button>
+              </div>
+              <div className="ig-cal-posts">
+                {list.slice(0, 4).map((p) => (
+                  <button key={p.id} type="button" className={"ig-cal-thumb st-" + postStatus(p).key} onClick={() => onOpen(p)} title={`${shortDate(p.scheduledAt)} — ${(p.caption || "").slice(0, 60)}`}>
+                    {coverOf(p) ? <img src={coverOf(p, 160)} alt="" loading="lazy" /> : <I name="image" size={14} />}
+                    <span>{(p.scheduledAt || "").slice(11, 16)}</span>
+                  </button>
+                ))}
+                {list.length > 4 && <span className="ig-cal-more">+{list.length - 4}</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- editor (novo / editar)
+function PostEditor({ post, defaultDate, onClose }) {
+  const { user, profile } = useAuth();
+  const [media, setMedia] = useState(() => (post?.media || []).map((m) => ({ ...m, key: newId() })));
+  const [coverIndex, setCoverIndex] = useState(post?.coverIndex || 0);
+  const [coverUrl, setCoverUrl] = useState(post?.coverUrl || "");
+  const [caption, setCaption] = useState(post?.caption || "");
+  const [format, setFormat] = useState(post?.format || "");
+  const [when, setWhen] = useState(post?.scheduledAt || defaultDate || nowLocalISO());
+  const [posted, setPosted] = useState(post ? !!post.posted : null); // null = decide pela data
+  const [pinned, setPinned] = useState(!!post?.pinned);
+  const [uploading, setUploading] = useState(0);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [dragKey, setDragKey] = useState(null);
+  const fileRef = useRef(null);
+  const coverRef = useRef(null);
+
+  const autoFormat = media.length > 1 ? "carrossel" : media[0]?.type === "video" ? "reels" : "post";
+  const fmt = format || autoFormat;
+  // post novo com dia já passado (registrar o que já foi postado) vem marcado como postado
+  const postedValue = posted === null ? !post && dayKey(when) < dayKey(nowLocalISO()) : posted;
+  const preview = { media, coverIndex, coverUrl, format: fmt, scheduledAt: when };
+
+  async function addFiles(files) {
+    const list = [...files].filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (!list.length) return;
+    const room = MAX_MEDIA - media.length;
+    if (room <= 0) return setError(`Máximo de ${MAX_MEDIA} mídias por post (limite do Instagram).`);
+    const take = list.slice(0, room);
+    setError(take.length < list.length ? `Só cabem ${MAX_MEDIA} mídias por post; o resto ficou de fora.` : "");
+    // mostra na hora (prévia local) e troca pelo link do Cloudinary quando terminar de enviar
+    const placeholders = take.map((f) => ({
+      key: newId(),
+      type: f.type.startsWith("video/") ? "video" : "image",
+      url: "",
+      preview: URL.createObjectURL(f),
+      uploading: true,
+      file: f,
+    }));
+    setMedia((cur) => [...cur, ...placeholders]);
+    setUploading((n) => n + placeholders.length);
+    await Promise.all(
+      placeholders.map(async (ph) => {
+        try {
+          let res;
+          if (ph.type === "video") {
+            if (ph.file.size > 100 * 1024 * 1024) throw new Error("Vídeo acima de 100 MB (limite do Cloudinary gratuito).");
+            res = await uploadFile(ph.file, FOLDER, "video");
+          } else {
+            res = await uploadImage(await shrinkImage(ph.file, 2160, 0.9), FOLDER);
+          }
+          setMedia((cur) => cur.map((m) => (m.key === ph.key ? { key: m.key, type: ph.type, url: res.url, publicId: res.publicId, preview: m.preview } : m)));
+        } catch (err) {
+          console.error(err);
+          setError(err.message || "Falha ao enviar um arquivo.");
+          setMedia((cur) => cur.filter((m) => m.key !== ph.key));
+        } finally {
+          setUploading((n) => n - 1);
+        }
+      })
+    );
+  }
+
+  async function pickCover(file) {
+    if (!file) return;
+    setCoverBusy(true);
+    try {
+      const res = await uploadImage(await shrinkImage(file, 1440, 0.9), FOLDER + "/capas");
+      setCoverUrl(res.url);
+    } catch (err) {
+      setError(err.message || "Falha ao enviar a capa.");
+    }
+    setCoverBusy(false);
+  }
+
+  function move(idx, dir) {
+    setMedia((cur) => {
+      const next = [...cur];
+      const j = idx + dir;
+      if (j < 0 || j >= next.length) return cur;
+      [next[idx], next[j]] = [next[j], next[idx]];
+      return next;
+    });
+    if (coverIndex === idx) setCoverIndex(idx + dir);
+    else if (coverIndex === idx + dir) setCoverIndex(idx);
+  }
+
+  function dropOn(targetKey) {
+    if (!dragKey || dragKey === targetKey) return;
+    setMedia((cur) => {
+      const from = cur.findIndex((m) => m.key === dragKey);
+      const to = cur.findIndex((m) => m.key === targetKey);
+      const coverKey = cur[coverIndex]?.key;
+      const next = [...cur];
+      const [it] = next.splice(from, 1);
+      next.splice(to, 0, it);
+      setCoverIndex(Math.max(0, next.findIndex((m) => m.key === coverKey)));
+      return next;
+    });
+    setDragKey(null);
+  }
+
+  function remove(idx) {
+    setMedia((cur) => cur.filter((_, k) => k !== idx));
+    if (coverIndex === idx) setCoverIndex(0);
+    else if (coverIndex > idx) setCoverIndex(coverIndex - 1);
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (uploading) return;
+    if (!media.length && !caption.trim()) return setError("Adicione pelo menos uma imagem/vídeo ou uma legenda.");
+    if (!toDate(when)) return setError("Escolha o dia e o horário do post.");
+    setSaving(true);
+    setError("");
+    const payload = {
+      caption: caption.slice(0, CAPTION_MAX),
+      format: fmt,
+      media: media.map(({ url, type, publicId }) => ({ url, type, publicId: publicId || null })),
+      coverIndex: Math.min(coverIndex, Math.max(0, media.length - 1)),
+      coverUrl: coverUrl || null,
+      scheduledAt: when,
+      posted: postedValue,
+      pinned,
+    };
+    try {
+      if (post) {
+        await updateDoc(doc(db, "contentPosts", post.id), { ...payload, updatedAt: serverTimestamp() });
+      } else {
+        await addDoc(collection(db, "contentPosts"), {
+          ...payload,
+          likes: [],
+          comments: [],
+          createdBy: user.uid,
+          createdByNickname: profile?.nickname || "",
+          createdAt: serverTimestamp(),
+        });
+      }
+      onClose(true);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Não foi possível salvar o post.");
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <div className="modal-backdrop ig-editor-backdrop" onClick={() => !saving && !uploading && onClose()}>
+      <div className="modal-card ig-editor" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-editor-top">
+          <button type="button" className="btn-link" onClick={() => onClose()} disabled={saving}>
+            Cancelar
+          </button>
+          <h3>{post ? "Editar post" : "Criar novo post"}</h3>
+          <button type="button" className="btn-link ig-share" onClick={save} disabled={saving || uploading > 0}>
+            {saving ? "Salvando…" : uploading ? `Enviando ${uploading}…` : post ? "Salvar" : "Planejar"}
+          </button>
+        </div>
+
+        <div className="ig-editor-body">
+          <div className="ig-editor-left">
+            {media.length ? (
+              <div className="ig-editor-preview">
+                <MediaCarousel post={{ ...preview, id: "preview", media: media.map((m) => ({ ...m, url: m.url || m.preview })) }} fit="contain" />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="ig-drop"
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  addFiles(e.dataTransfer.files);
+                }}
+              >
+                <I name="image" size={56} />
+                <span>Arraste fotos e vídeos aqui</span>
+                <span className="btn btn-gradient">Selecionar do computador</span>
+              </button>
+            )}
+
+            {media.length > 0 && (
+              <div className="ig-strip">
+                {media.map((m, idx) => (
+                  <div
+                    key={m.key}
+                    className={"ig-strip-item" + (idx === coverIndex && !coverUrl ? " is-cover" : "")}
+                    draggable
+                    onDragStart={() => setDragKey(m.key)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => dropOn(m.key)}
+                  >
+                    {m.type === "video" ? (
+                      m.url ? <img src={videoThumb(m.url, 200)} alt="" /> : <video src={m.preview} muted />
+                    ) : (
+                      <img src={m.url ? imageThumb(m.url, 200) : m.preview} alt="" />
+                    )}
+                    {m.type === "video" && <span className="ig-strip-vid"><I name="play" size={12} /></span>}
+                    {m.uploading && <span className="ig-strip-loading"><span className="spinner" /></span>}
+                    <span className="ig-strip-n">{idx + 1}</span>
+                    <div className="ig-strip-tools">
+                      <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0} aria-label="Mover para a esquerda">
+                        <I name="left" size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className={idx === coverIndex && !coverUrl ? "on" : ""}
+                        onClick={() => {
+                          setCoverIndex(idx);
+                          setCoverUrl("");
+                        }}
+                        aria-label="Usar como capa"
+                        title="Usar como capa"
+                      >
+                        <I name="star" size={12} filled={idx === coverIndex && !coverUrl} />
+                      </button>
+                      <button type="button" onClick={() => move(idx, 1)} disabled={idx === media.length - 1} aria-label="Mover para a direita">
+                        <I name="right" size={12} />
+                      </button>
+                      <button type="button" onClick={() => remove(idx)} aria-label="Remover">
+                        <I name="x" size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {media.length < MAX_MEDIA && (
+                  <button type="button" className="ig-strip-add" onClick={() => fileRef.current?.click()} aria-label="Adicionar mídia">
+                    <I name="plus" size={22} />
+                  </button>
+                )}
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </div>
+
+          <div className="ig-editor-right">
+            <div className="ig-editor-who">
+              <Avatar src={profile?.photoURL} name={profile?.nickname} size={28} />
+              <b>{profile?.nickname}</b>
+            </div>
+            <textarea
+              className="ig-caption-input"
+              value={caption}
+              onChange={(e) => setCaption(e.target.value.slice(0, CAPTION_MAX))}
+              placeholder="Escreva uma legenda… use #hashtags e @menções"
+              rows={7}
+            />
+            <div className="ig-caption-count muted">
+              {caption.length.toLocaleString("pt-BR")}/{CAPTION_MAX.toLocaleString("pt-BR")}
+            </div>
+
+            <label className="ig-field">
+              <span>Formato</span>
+              <div className="seg small">
+                {FORMATS.map((f) => (
+                  <button type="button" key={f.key} className={fmt === f.key ? "sel" : ""} onClick={() => setFormat(f.key === autoFormat ? "" : f.key)}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </label>
+
+            <label className="ig-field">
+              <span>Dia e horário</span>
+              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            </label>
+
+            <div className="ig-field">
+              <span>Capa na grade</span>
+              <div className="ig-cover-row">
+                <div className="ig-cover-preview">{coverOf(preview) || media[coverIndex]?.preview ? <img src={coverOf(preview, 240) || media[coverIndex]?.preview} alt="" /> : <I name="image" />}</div>
+                <div className="ig-cover-actions">
+                  <p className="muted">
+                    {coverUrl ? "Capa própria enviada." : media.length ? "Toque na ★ de uma mídia para escolher a capa, ou envie uma imagem só para a capa." : "A capa aparece depois de adicionar mídia."}
+                  </p>
+                  <div className="ig-cover-btns">
+                    <button type="button" className="btn btn-ghost" onClick={() => coverRef.current?.click()} disabled={coverBusy}>
+                      {coverBusy ? "Enviando…" : coverUrl ? "Trocar capa" : "Enviar capa"}
+                    </button>
+                    {coverUrl && (
+                      <button type="button" className="btn-link" onClick={() => setCoverUrl("")}>
+                        Remover capa
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <input
+                ref={coverRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  pickCover(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+
+            <label className="ig-toggle">
+              <input type="checkbox" checked={postedValue} onChange={(e) => setPosted(e.target.checked)} />
+              <span>Já foi postado no Instagram</span>
+            </label>
+            <label className="ig-toggle">
+              <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+              <span>Fixar no topo do perfil</span>
+            </label>
+
+            {error && <p className="auth-error">{error}</p>}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ---------------------------------------------------------------- dados do perfil (topo)
+function ProfileEditor({ brand, onClose }) {
+  const [form, setForm] = useState({ handle: brand.handle, name: brand.name, bio: brand.bio, link: brand.link, avatar: brand.avatar });
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  async function pick(file) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const res = await uploadImage(await shrinkImage(file, 600), FOLDER + "/perfil");
+      setForm((f) => ({ ...f, avatar: res.url }));
+    } catch (err) {
+      alert(err.message);
+    }
+    setBusy(false);
+  }
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    await setDoc(doc(db, "settings", "contentProfile"), { ...form, handle: form.handle.trim().replace(/^@/, "") || "landora" }, { merge: true });
+    onClose();
+  }
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Fechar">
+          ✕
+        </button>
+        <form className="lp-form" onSubmit={save}>
+          <h3>Editar perfil</h3>
+          <div className="ig-prof-photo">
+            <Avatar src={form.avatar} name={form.handle} size={64} />
+            <button type="button" className="btn btn-ghost" onClick={() => ref.current?.click()} disabled={busy}>
+              Trocar foto
+            </button>
+            <input ref={ref} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+          </div>
+          <label>
+            Nome de usuário
+            <input value={form.handle} onChange={set("handle")} placeholder="landora" />
+          </label>
+          <label>
+            Nome
+            <input value={form.name} onChange={set("name")} placeholder="Landora" />
+          </label>
+          <label>
+            Bio
+            <textarea value={form.bio} onChange={set("bio")} rows={3} maxLength={150} />
+          </label>
+          <label>
+            Link
+            <input value={form.link} onChange={set("link")} placeholder="landora.com.br" />
+          </label>
+          <div className="modal-actions">
+            <button type="button" className="btn-link" onClick={onClose}>
+              cancelar
+            </button>
+            <button className="btn btn-gradient" type="submit" disabled={busy}>
+              Salvar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ---------------------------------------------------------------- aba
+const VIEWS = [
+  { key: "grade", label: "Grade", icon: "grid" },
+  { key: "reels", label: "Reels", icon: "reels" },
+  { key: "feed", label: "Feed", icon: "feed" },
+  { key: "calendario", label: "Calendário", icon: "calendar" },
+];
+const FILTERS = [
+  { key: "todos", label: "Todos" },
+  { key: "agendados", label: "Agendados" },
+  { key: "pendentes", label: "Pendentes" },
+  { key: "postados", label: "Postados" },
+];
+const VIEW_KEY = "landora:conteudos-view";
+
+export default function Conteudos() {
+  const { data: posts, loading } = useCollection("contentPosts", "scheduledAt", "desc");
+  const { data: settings } = useCollection("settings");
+  const { data: users } = useCollection("users", "createdAt", "asc");
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) || "grade";
+    } catch {
+      return "grade";
+    }
+  });
+  const [filter, setFilter] = useState("todos");
+  const [clean, setClean] = useState(false);
+  const [openId, setOpenId] = useState(null);
+  const [editor, setEditor] = useState(null); // null | { post?, date? }
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [dragging, setDragging] = useState(null);
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      /* sem armazenamento: tudo bem */
+    }
+  }, [view]);
+
+  const showToast = useCallback((t) => {
+    setToast(t);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 2200);
+  }, []);
+
+  const prof = settings.find((s) => s.id === "contentProfile") || {};
+  const brand = {
+    handle: prof.handle || "landora",
+    name: prof.name || "Landora",
+    bio: prof.bio || "Landing pages e sistemas que vendem por você.",
+    link: prof.link || "",
+    avatar: prof.avatar || "/icone.png",
+  };
+  const usersById = useMemo(() => Object.fromEntries(users.map((u) => [u.id, u])), [users]);
+
+  const sorted = useMemo(() => sortForGrid(posts), [posts]);
+  const filtered = useMemo(() => {
+    return sorted.filter((p) => {
+      const s = postStatus(p).key;
+      if (filter === "agendados") return s === "agendado" || s === "hoje";
+      if (filter === "pendentes") return s === "pendente";
+      if (filter === "postados") return s === "postado";
+      return true;
+    });
+  }, [sorted, filter]);
+  const shown = view === "reels" ? filtered.filter((p) => formatOf(p) === "reels") : filtered;
+
+  const counts = useMemo(() => {
+    const c = { total: posts.length, agendados: 0, postados: 0, pendentes: 0 };
+    for (const p of posts) {
+      const s = postStatus(p).key;
+      if (s === "agendado" || s === "hoje") c.agendados++;
+      else if (s === "postado") c.postados++;
+      else if (s === "pendente") c.pendentes++;
+    }
+    return c;
+  }, [posts]);
+  const pinnedCount = posts.filter((p) => p.pinned).length;
+  const next = useMemo(() => {
+    const now = nowLocalISO();
+    return [...posts].filter((p) => !p.posted && (p.scheduledAt || "") >= now).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0];
+  }, [posts]);
+
+  const openPost = posts.find((p) => p.id === openId);
+  const viewerList = view === "calendario" ? [...posts].sort((a, b) => (a.scheduledAt || "").localeCompare(b.scheduledAt || "")) : shown;
+
+  async function dropOn(target) {
+    const src = posts.find((p) => p.id === dragging);
+    setDragging(null);
+    if (!src || src.id === target.id || src.pinned || target.pinned) return;
+    try {
+      await swapDates(src, target);
+      showToast("Posições trocadas (as datas foram trocadas também)");
+    } catch (e) {
+      console.error(e);
+      alert("Não deu para trocar. Tente de novo.");
+    }
+  }
+
+  return (
+    <div className="ig-page">
+      {/* topo do perfil, igual ao Instagram */}
+      <header className="ig-profile">
+        <button type="button" className="ig-profile-avatar" onClick={() => setProfileOpen(true)} title="Editar perfil">
+          <span className="ig-ring">
+            <Avatar src={brand.avatar} name={brand.handle} size={96} />
+          </span>
+        </button>
+        <div className="ig-profile-info">
+          <div className="ig-profile-row">
+            <h2 className="ig-handle">{brand.handle}</h2>
+            <button type="button" className="ig-btn-gray" onClick={() => setProfileOpen(true)}>
+              Editar perfil
+            </button>
+            <button type="button" className="ig-btn-blue" onClick={() => setEditor({})}>
+              <I name="plus" size={16} /> Novo post
+            </button>
+          </div>
+          <div className="ig-stats">
+            <span>
+              <b>{counts.total}</b> {counts.total === 1 ? "post" : "posts"}
+            </span>
+            <button type="button" className={filter === "agendados" ? "on" : ""} onClick={() => setFilter(filter === "agendados" ? "todos" : "agendados")}>
+              <b>{counts.agendados}</b> {counts.agendados === 1 ? "agendado" : "agendados"}
+            </button>
+            <button type="button" className={filter === "postados" ? "on" : ""} onClick={() => setFilter(filter === "postados" ? "todos" : "postados")}>
+              <b>{counts.postados}</b> {counts.postados === 1 ? "postado" : "postados"}
+            </button>
+            {counts.pendentes > 0 && (
+              <button type="button" className={"warn" + (filter === "pendentes" ? " on" : "")} onClick={() => setFilter(filter === "pendentes" ? "todos" : "pendentes")}>
+                <b>{counts.pendentes}</b> {counts.pendentes === 1 ? "pendente" : "pendentes"}
+              </button>
+            )}
+          </div>
+          <div className="ig-bio">
+            <b>{brand.name}</b>
+            <p>{brand.bio}</p>
+            {brand.link && <span className="ig-link">{brand.link}</span>}
+          </div>
+          {next && (
+            <button type="button" className="ig-next" onClick={() => setOpenId(next.id)}>
+              <I name="clock" size={14} /> Próximo post: <b>{longDate(next.scheduledAt)}</b> ({relativeTime(next.scheduledAt)})
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* abas de visualização */}
+      <nav className="ig-tabs">
+        {VIEWS.map((v) => (
+          <button type="button" key={v.key} className={view === v.key ? "on" : ""} onClick={() => setView(v.key)}>
+            <I name={v.icon} size={14} /> <span>{v.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {view !== "calendario" && (
+        <div className="ig-toolbar">
+          <div className="ig-chips">
+            {FILTERS.map((f) => (
+              <button type="button" key={f.key} className={filter === f.key ? "on" : ""} onClick={() => setFilter(f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {view !== "feed" && (
+            <button type="button" className={"ig-chip-btn" + (clean ? " on" : "")} onClick={() => setClean((v) => !v)} title="Esconde datas e situação para ver a grade como um seguidor veria">
+              <I name="eye" size={14} /> {clean ? "Mostrar datas" : "Ver como seguidor"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {loading && !posts.length && (
+        <div className="tab-loading">
+          <div className="spinner" />
+        </div>
+      )}
+
+      {!loading && view !== "calendario" && shown.length === 0 && (
+        <div className="ig-empty">
+          <span className="ig-empty-icon">
+            <I name={view === "reels" ? "reels" : "image"} size={40} />
+          </span>
+          <h3>{posts.length ? "Nada por aqui com esse filtro" : "Planeje o primeiro post"}</h3>
+          <p className="muted">Suba fotos e vídeos, escreva a legenda e escolha o dia. Dá para fazer carrossel, reels e vários posts no mesmo dia.</p>
+          <button type="button" className="ig-btn-blue" onClick={() => setEditor({})}>
+            Criar post
+          </button>
+        </div>
+      )}
+
+      {(view === "grade" || view === "reels") && shown.length > 0 && (
+        <>
+          {!clean && view === "grade" && <p className="ig-hint muted">
+              <span className="mouse">Arraste um post sobre outro para trocar a ordem (as datas são trocadas junto).</span>
+              <span className="touch">Para trocar a ordem, abra o post e use ⋯ → Trocar.</span>
+            </p>}
+          <div className={"ig-grid" + (view === "reels" ? " reels" : "")}>
+            {shown.map((p) => (
+              <GridTile
+                key={p.id}
+                post={p}
+                clean={clean}
+                onOpen={(x) => setOpenId(x.id)}
+                dragging={dragging}
+                onDragStart={(x) => setDragging(x.id)}
+                onDropOn={dropOn}
+                onDragEnd={() => setDragging(null)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {view === "feed" && shown.length > 0 && (
+        <div className="ig-feed">
+          {shown.map((p) => (
+            <FeedCard key={p.id} post={p} brand={brand} usersById={usersById} onOpen={(x) => setOpenId(x.id)} onToast={showToast} />
+          ))}
+        </div>
+      )}
+
+      {view === "calendario" && <CalendarView posts={posts} onOpen={(p) => setOpenId(p.id)} onNew={(date) => setEditor({ date })} />}
+
+      {openPost && !editor && (
+        <PostViewer
+          post={openPost}
+          list={viewerList}
+          brand={brand}
+          usersById={usersById}
+          pinnedCount={pinnedCount}
+          onClose={() => setOpenId(null)}
+          onOpen={(p) => setOpenId(p.id)}
+          onEdit={() => setEditor({ post: openPost })}
+          onToast={showToast}
+        />
+      )}
+      {editor && (
+        <PostEditor
+          post={editor.post}
+          defaultDate={editor.date}
+          onClose={(saved) => {
+            setEditor(null);
+            if (saved) showToast(editor.post ? "Post atualizado" : "Post planejado");
+          }}
+        />
+      )}
+      {profileOpen && <ProfileEditor brand={brand} onClose={() => setProfileOpen(false)} />}
+      {toast && createPortal(<div className="ig-toast">{toast}</div>, document.body)}
+    </div>
+  );
+}

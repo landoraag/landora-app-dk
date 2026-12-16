@@ -26,6 +26,7 @@ const PAGE_LOADERS = {
   Tarefas: () => import("../components/tabs/Tarefas"),
   Agenda: () => import("../components/tabs/Agenda"),
   Metas: () => import("../components/tabs/Metas"),
+  Conteudos: () => import("../components/tabs/Conteudos"),
   Prospeccao: () => import("../components/tabs/Prospeccao"),
 };
 const Inicio = lazyPage(PAGE_LOADERS.Inicio);
@@ -41,6 +42,7 @@ const Site = lazyPage(PAGE_LOADERS.Site);
 const Tarefas = lazyPage(PAGE_LOADERS.Tarefas);
 const Agenda = lazyPage(PAGE_LOADERS.Agenda);
 const Metas = lazyPage(PAGE_LOADERS.Metas);
+const Conteudos = lazyPage(PAGE_LOADERS.Conteudos);
 const Prospeccao = lazyPage(PAGE_LOADERS.Prospeccao);
 const PATH_LOADER = {
   "/inicio": PAGE_LOADERS.Inicio,
@@ -56,6 +58,7 @@ const PATH_LOADER = {
   "/tarefas": PAGE_LOADERS.Tarefas,
   "/agenda": PAGE_LOADERS.Agenda,
   "/metas": PAGE_LOADERS.Metas,
+  "/conteudos": PAGE_LOADERS.Conteudos,
   "/prospeccao": PAGE_LOADERS.Prospeccao,
 };
 const WARM = [
@@ -91,6 +94,7 @@ const TABS = [
   { to: "/tarefas", label: "Tarefas", icon: "tarefas" },
   { to: "/agenda", label: "Agenda", icon: "agenda" },
   { to: "/metas", label: "Metas", icon: "metas" },
+  { to: "/conteudos", label: "Conteúdos", icon: "conteudos" },
   { to: "/leads", label: "Leads", icon: "leads" },
   { to: "/site", label: "Site", icon: "site" },
   { to: "/prospeccao", label: "Prospecção", icon: "radar" },
@@ -367,6 +371,7 @@ export default function Dashboard() {
             <Route path="/tarefas" element={<Tarefas />} />
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/metas" element={<Metas />} />
+            <Route path="/conteudos" element={<Conteudos />} />
             <Route path="/prospeccao" element={<Prospeccao />} />
             <Route path="/leads" element={<Leads />} />
             <Route path="/site" element={<Site />} />

@@ -1,0 +1,161 @@
+// Aba Conteúdos: planejamento de posts no estilo do feed do Instagram.
+// Cada post fica na coleção "contentPosts":
+//   { caption, format: "post"|"carrossel"|"reels", media: [{ url, type: "image"|"video", publicId }],
+//     coverUrl (capa própria, opcional), coverIndex (qual mídia é a capa), scheduledAt: "AAAA-MM-DDTHH:mm",
+//     posted (já foi postado no Instagram), pinned (fixado no topo), likes: [uid], comments: [{...}],
+//     createdBy, createdByNickname, createdAt }
+// Curtidas e comentários ficam dentro do próprio post (um documento só), para gastar poucas leituras
+// do Firestore no plano gratuito.
+
+export const FORMATS = [
+  { key: "post", label: "Post" },
+  { key: "carrossel", label: "Carrossel" },
+  { key: "reels", label: "Reels" },
+];
+
+export const CAPTION_MAX = 2200;
+export const MAX_MEDIA = 20; // limite do carrossel do Instagram
+export const MAX_PINNED = 3;
+
+export function nowLocalISO() {
+  const d = new Date();
+  const tz = d.getTimezoneOffset() * 60000;
+  return new Date(d - tz).toISOString().slice(0, 16);
+}
+
+export function toDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso.length === 10 ? iso + "T12:00" : iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function dayKey(iso) {
+  return (iso || "").slice(0, 10);
+}
+
+// Situação do post: postado, agendado (futuro), hoje, ou pendente (data passou e não foi marcado).
+export function postStatus(post, now = new Date()) {
+  if (post.posted) return { key: "postado", label: "Postado" };
+  const d = toDate(post.scheduledAt);
+  if (!d) return { key: "rascunho", label: "Sem data" };
+  if (d > now) {
+    const sameDay = dayKey(post.scheduledAt) === dayKey(localISO(now));
+    return sameDay ? { key: "hoje", label: "Hoje" } : { key: "agendado", label: "Agendado" };
+  }
+  return { key: "pendente", label: "Pendente" };
+}
+
+function localISO(d) {
+  const tz = d.getTimezoneOffset() * 60000;
+  return new Date(d - tz).toISOString().slice(0, 16);
+}
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+export const WEEKDAYS_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+export function monthName(m) {
+  return MONTHS[m];
+}
+
+// "20 de dezembro às 18:00" (com o ano só quando não é o ano atual)
+export function longDate(iso) {
+  const d = toDate(iso);
+  if (!d) return "Sem data";
+  const year = d.getFullYear() !== new Date().getFullYear() ? ` de ${d.getFullYear()}` : "";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getDate()} de ${MONTHS[d.getMonth()]}${year} às ${hh}:${mm}`;
+}
+
+export function shortDate(iso) {
+  const d = toDate(iso);
+  if (!d) return "—";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} · ${hh}:${mm}`;
+}
+
+// "há 3 h", "em 2 dias" — como o Instagram mostra o tempo do post.
+export function relativeTime(iso, now = new Date()) {
+  const d = toDate(iso);
+  if (!d) return "";
+  const diff = d - now;
+  const abs = Math.abs(diff);
+  const min = 60000, hour = 60 * min, day = 24 * hour;
+  let txt;
+  if (abs < min) txt = "agora";
+  else if (abs < hour) txt = `${Math.round(abs / min)} min`;
+  else if (abs < day) txt = `${Math.round(abs / hour)} h`;
+  else if (abs < 7 * day) txt = `${Math.round(abs / day)} ${Math.round(abs / day) === 1 ? "dia" : "dias"}`;
+  else if (abs < 30 * day) txt = `${Math.round(abs / (7 * day))} sem`;
+  else return shortDate(iso);
+  if (txt === "agora") return txt;
+  return diff > 0 ? `em ${txt}` : `há ${txt}`;
+}
+
+// ---------- Cloudinary: miniaturas ----------
+// Insere uma transformação logo depois de /upload/ (ex.: "w_600,c_fill").
+function withTransform(url, t) {
+  if (!url || !url.includes("/upload/")) return url;
+  return url.replace("/upload/", `/upload/${t}/`);
+}
+
+// Miniatura de um vídeo do Cloudinary: um quadro do vídeo como JPG.
+export function videoThumb(url, width = 600) {
+  if (!url || !url.includes("/upload/")) return "";
+  const t = withTransform(url, `so_0,w_${width},c_limit,q_auto`);
+  return t.replace(/\.[a-z0-9]+(\?.*)?$/i, ".jpg");
+}
+
+export function imageThumb(url, width = 600) {
+  return withTransform(url, `w_${width},c_limit,q_auto,f_auto`);
+}
+
+export function mediaThumb(m, width = 600) {
+  if (!m) return "";
+  return m.type === "video" ? videoThumb(m.url, width) : imageThumb(m.url, width);
+}
+
+// A capa que aparece na grade: a capa própria, ou a mídia escolhida como capa, ou a primeira.
+export function coverOf(post, width = 600) {
+  if (post.coverUrl) return imageThumb(post.coverUrl, width);
+  const media = post.media || [];
+  const m = media[post.coverIndex || 0] || media[0];
+  return mediaThumb(m, width);
+}
+
+export function formatOf(post) {
+  if (post.format) return post.format;
+  const media = post.media || [];
+  if (media.length > 1) return "carrossel";
+  if (media[0]?.type === "video") return "reels";
+  return "post";
+}
+
+// Ordem da grade: fixados primeiro, depois do mais novo para o mais antigo (igual ao perfil).
+export function sortForGrid(posts) {
+  return [...posts].sort((a, b) => {
+    if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
+    return (b.scheduledAt || "").localeCompare(a.scheduledAt || "");
+  });
+}
+
+// Hashtags e @menções ficam em azul na legenda.
+export function captionParts(text) {
+  const out = [];
+  const re = /([#@][\p{L}\p{N}_.]+)/gu;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text || ""))) {
+    if (m.index > last) out.push({ t: text.slice(last, m.index) });
+    out.push({ t: m[0], tag: true });
+    last = m.index + m[0].length;
+  }
+  if (last < (text || "").length) out.push({ t: text.slice(last) });
+  return out;
+}
+
+export function newId() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
