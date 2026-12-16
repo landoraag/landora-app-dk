@@ -185,6 +185,13 @@ function I({ name, size = 24, filled = false }) {
           <circle cx="12" cy="12" r="3" />
         </svg>
       );
+    case "trash":
+      return (
+        <svg {...p}>
+          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+          <path d="M10 11v6M14 11v6" />
+        </svg>
+      );
     case "star":
       return (
         <svg {...p} fill={filled ? "currentColor" : "none"}>
@@ -403,7 +410,7 @@ function ActionsRow({ post, uid, onComment, onToast }) {
   }
   async function togglePosted() {
     await updateDoc(doc(db, "contentPosts", post.id), { posted: !post.posted, updatedAt: serverTimestamp() });
-    onToast?.(post.posted ? "Voltou para não postado" : "Marcado como postado");
+    onToast?.(post.posted ? "Voltou para não postado" : "Marcado como postado", post.posted ? "info" : "post");
   }
   return (
     <div className="ig-actions">
@@ -502,7 +509,7 @@ function CommentBox({ post, inputRef }) {
   );
 }
 
-function PostMenu({ post, neighbors, onEdit, onClose, onToast, pinnedCount }) {
+function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -562,7 +569,7 @@ function PostMenu({ post, neighbors, onEdit, onClose, onToast, pinnedCount }) {
               run(async () => {
                 const { id, likes, comments, createdAt, updatedAt, ...rest } = post;
                 await addDoc(collection(db, "contentPosts"), { ...rest, posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
-                onToast?.("Post duplicado");
+                onToast?.("Post duplicado", "post");
               })
             }
           >
@@ -574,8 +581,7 @@ function PostMenu({ post, neighbors, onEdit, onClose, onToast, pinnedCount }) {
             onClick={() =>
               run(async () => {
                 if (!confirm("Excluir este post do planejamento?")) return;
-                await deleteDoc(doc(db, "contentPosts", post.id));
-                onClose?.();
+                await onDelete(post);
               })
             }
           >
@@ -609,8 +615,13 @@ function PostHeader({ post, brand, children }) {
 }
 
 // ---------------------------------------------------------------- post aberto (modal)
-function PostViewer({ post, list, brand, usersById, onClose, onOpen, onEdit, onToast, pinnedCount }) {
+function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen, onEdit, onDelete, onToast, pinnedCount }) {
   const { user } = useAuth();
+  const [closing, setClosing] = useState(false);
+  const onClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(onCloseNow, 200);
+  }, [onCloseNow]);
   const inputRef = useRef(null);
   const pos = list.findIndex((p) => p.id === post.id);
   const prev = pos > 0 ? list[pos - 1] : null;
@@ -642,7 +653,7 @@ function PostViewer({ post, list, brand, usersById, onClose, onOpen, onEdit, onT
   }
 
   return createPortal(
-    <div className="ig-viewer-backdrop" onClick={onClose}>
+    <div className={"ig-viewer-backdrop" + (closing ? " closing" : "")} onClick={onClose}>
       <button type="button" className="ig-viewer-close" onClick={onClose} aria-label="Fechar">
         <I name="x" size={28} />
       </button>
@@ -673,12 +684,23 @@ function PostViewer({ post, list, brand, usersById, onClose, onOpen, onEdit, onT
         </button>
       )}
       <div className={"ig-viewer" + (formatOf(post) === "reels" ? " is-reels" : "")} onClick={(e) => e.stopPropagation()}>
-        <div className="ig-viewer-media">
+        <div className="ig-viewer-media" key={post.id}>
           <MediaCarousel post={post} fit="contain" onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
         </div>
         <div className="ig-viewer-side">
           <PostHeader post={post} brand={brand}>
-            <PostMenu post={post} neighbors={neighbors} onEdit={onEdit} onClose={onClose} onToast={onToast} pinnedCount={pinnedCount} />
+            <PostMenu
+              post={post}
+              neighbors={neighbors}
+              onEdit={onEdit}
+              onDelete={async (p) => {
+                onClose();
+                await new Promise((r) => setTimeout(r, 220));
+                await onDelete(p);
+              }}
+              onToast={onToast}
+              pinnedCount={pinnedCount}
+            />
           </PostHeader>
           <div className="ig-viewer-scroll">
             {post.caption && (
@@ -712,34 +734,8 @@ function PostViewer({ post, list, brand, usersById, onClose, onOpen, onEdit, onT
   );
 }
 
-// ---------------------------------------------------------------- post no feed (rolagem)
-function FeedCard({ post, brand, usersById, onOpen, onToast }) {
-  const { user } = useAuth();
-  const inputRef = useRef(null);
-  const count = (post.comments || []).length;
-  return (
-    <article className="ig-card">
-      <PostHeader post={post} brand={brand} />
-      <MediaCarousel post={post} onDoubleTap={() => !(post.likes || []).includes(user.uid) && toggleLike(post, user.uid)} />
-      <div className="ig-card-body">
-        <ActionsRow post={post} uid={user.uid} onComment={() => inputRef.current?.focus()} onToast={onToast} />
-        <LikesLine post={post} usersById={usersById} uid={user.uid} />
-        <Caption text={post.caption} nick={brand.handle} clamp />
-        {count > 2 && (
-          <button type="button" className="ig-see-comments" onClick={() => onOpen(post)}>
-            Ver todos os {count} comentários
-          </button>
-        )}
-        <CommentsList post={post} uid={user.uid} limit={2} onReply={() => onOpen(post)} />
-        <div className="ig-date">{relativeTime(post.scheduledAt).toUpperCase()}</div>
-      </div>
-      <CommentBox post={post} inputRef={inputRef} />
-    </article>
-  );
-}
-
 // ---------------------------------------------------------------- miniatura da grade
-function GridTile({ post, onOpen, clean, dragging, onDragStart, onDropOn, onDragEnd }) {
+function GridTile({ post, index = 0, fresh, exiting, onOpen, clean, dragging, onDragStart, onDropOn, onDragEnd }) {
   const fmt = formatOf(post);
   const status = postStatus(post);
   const [over, setOver] = useState(false);
@@ -747,7 +743,15 @@ function GridTile({ post, onOpen, clean, dragging, onDragStart, onDropOn, onDrag
     <div
       role="button"
       tabIndex={0}
-      className={"ig-tile" + (dragging === post.id ? " dragging" : "") + (over ? " over" : "") + (clean ? "" : " st-" + status.key)}
+      className={
+        "ig-tile" +
+        (dragging === post.id ? " dragging" : "") +
+        (over ? " over" : "") +
+        (clean ? "" : " st-" + status.key) +
+        (fresh ? " fresh" : "") +
+        (exiting ? " exiting" : "")
+      }
+      style={{ "--d": Math.min(index, 14) * 35 + "ms" }}
       onClick={() => onOpen(post)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(post))}
       draggable={!post.pinned}
@@ -868,8 +872,14 @@ function CalendarView({ posts, onOpen, onNew }) {
 }
 
 // ---------------------------------------------------------------- editor (novo / editar)
-function PostEditor({ post, defaultDate, onClose }) {
+function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
   const { user, profile } = useAuth();
+  const [closing, setClosing] = useState(false);
+  const [done, setDone] = useState(false);
+  const onClose = (result) => {
+    setClosing(true);
+    setTimeout(() => onCloseNow(result), 230);
+  };
   const [media, setMedia] = useState(() => (post?.media || []).map((m) => ({ ...m, key: newId() })));
   const [coverIndex, setCoverIndex] = useState(post?.coverIndex || 0);
   const [coverUrl, setCoverUrl] = useState(post?.coverUrl || "");
@@ -1007,7 +1017,8 @@ function PostEditor({ post, defaultDate, onClose }) {
           createdAt: serverTimestamp(),
         });
       }
-      onClose(true);
+      setDone(true);
+      setTimeout(() => onClose({ scheduledAt: payload.scheduledAt, posted: payload.posted, isNew: !post }), 650);
     } catch (err) {
       console.error(err);
       setError(err.message || "Não foi possível salvar o post.");
@@ -1016,15 +1027,34 @@ function PostEditor({ post, defaultDate, onClose }) {
   }
 
   return createPortal(
-    <div className="modal-backdrop ig-editor-backdrop" onClick={() => !saving && !uploading && onClose()}>
+    <div className={"modal-backdrop ig-editor-backdrop" + (closing ? " closing" : "")} onClick={() => !saving && !uploading && onClose()}>
       <div className="modal-card ig-editor" onClick={(e) => e.stopPropagation()}>
         <div className="ig-editor-top">
           <button type="button" className="btn-link" onClick={() => onClose()} disabled={saving}>
             Cancelar
           </button>
           <h3>{post ? "Editar post" : "Criar novo post"}</h3>
-          <button type="button" className="btn-link ig-share" onClick={save} disabled={saving || uploading > 0}>
-            {saving ? "Salvando…" : uploading ? `Enviando ${uploading}…` : post ? "Salvar" : "Planejar"}
+          <button type="button" className={"btn-link ig-share" + (done ? " done" : "")} onClick={save} disabled={saving || uploading > 0}>
+            {done ? (
+              <span className="ig-share-done">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path className="ig-check-path" d="m5 12 5 5 9-10" />
+                </svg>
+                {post ? "Salvo" : postedValue ? "Registrado" : "Agendado"}
+              </span>
+            ) : saving ? (
+              <span className="ig-share-busy">
+                <span className="ig-mini-spin" /> Salvando
+              </span>
+            ) : uploading ? (
+              <span className="ig-share-busy">
+                <span className="ig-mini-spin" /> Enviando {uploading}
+              </span>
+            ) : post ? (
+              "Salvar"
+            ) : (
+              "Planejar"
+            )}
           </button>
         </div>
 
@@ -1120,15 +1150,26 @@ function PostEditor({ post, defaultDate, onClose }) {
               <Avatar src={profile?.photoURL} name={profile?.nickname} size={28} />
               <b>{profile?.nickname}</b>
             </div>
-            <textarea
-              className="ig-caption-input"
-              value={caption}
-              onChange={(e) => setCaption(e.target.value.slice(0, CAPTION_MAX))}
-              placeholder="Escreva uma legenda… use #hashtags e @menções"
-              rows={7}
-            />
-            <div className="ig-caption-count muted">
-              {caption.length.toLocaleString("pt-BR")}/{CAPTION_MAX.toLocaleString("pt-BR")}
+            <div className={"ig-caption-box" + (caption.length > CAPTION_MAX * 0.9 ? " near" : "")}>
+              <textarea
+                className="ig-caption-input"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value.slice(0, CAPTION_MAX))}
+                placeholder="Escreva uma legenda…"
+                rows={7}
+              />
+              <div className="ig-caption-foot">
+                <span className="ig-caption-tags">
+                  {(caption.match(/#[\p{L}\p{N}_]+/gu) || []).length > 0 && (
+                    <span key={(caption.match(/#[\p{L}\p{N}_]+/gu) || []).length} className="ig-pill-pop">
+                      # {(caption.match(/#[\p{L}\p{N}_]+/gu) || []).length}
+                    </span>
+                  )}
+                </span>
+                <span className="ig-caption-count">
+                  {caption.length.toLocaleString("pt-BR")}/{CAPTION_MAX.toLocaleString("pt-BR")}
+                </span>
+              </div>
             </div>
 
             <label className="ig-field">
@@ -1142,10 +1183,47 @@ function PostEditor({ post, defaultDate, onClose }) {
               </div>
             </label>
 
-            <label className="ig-field">
+            <div className="ig-field">
               <span>Dia e horário</span>
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-            </label>
+              <div className="ig-when">
+                <label className="ig-when-part">
+                  <I name="calendar" size={16} />
+                  <input
+                    type="date"
+                    value={when.slice(0, 10)}
+                    onChange={(e) => e.target.value && setWhen(e.target.value + "T" + (when.slice(11, 16) || "18:30"))}
+                  />
+                </label>
+                <label className="ig-when-part time">
+                  <I name="clock" size={16} />
+                  <input type="time" value={when.slice(11, 16)} onChange={(e) => e.target.value && setWhen(when.slice(0, 10) + "T" + e.target.value)} />
+                </label>
+              </div>
+              <div className="ig-when-chips">
+                {[
+                  ["Hoje", 0],
+                  ["Amanhã", 1],
+                ].map(([label, add]) => {
+                  const d = new Date();
+                  d.setDate(d.getDate() + add);
+                  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                  return (
+                    <button type="button" key={label} className={when.slice(0, 10) === day ? "on" : ""} onClick={() => setWhen(day + "T" + (when.slice(11, 16) || "18:30"))}>
+                      {label}
+                    </button>
+                  );
+                })}
+                <span className="ig-when-sep" />
+                {["12:00", "18:30", "21:00"].map((t) => (
+                  <button type="button" key={t} className={when.slice(11, 16) === t ? "on" : ""} onClick={() => setWhen(when.slice(0, 10) + "T" + t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div key={when} className={"ig-when-hint " + postStatus({ scheduledAt: when, posted: postedValue }).key}>
+                {longDate(when)} · {relativeTime(when)}
+              </div>
+            </div>
 
             <div className="ig-field">
               <span>Capa na grade</span>
@@ -1179,14 +1257,28 @@ function PostEditor({ post, defaultDate, onClose }) {
               />
             </div>
 
-            <label className="ig-toggle">
-              <input type="checkbox" checked={postedValue} onChange={(e) => setPosted(e.target.checked)} />
-              <span>Já foi postado no Instagram</span>
-            </label>
-            <label className="ig-toggle">
-              <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-              <span>Fixar no topo do perfil</span>
-            </label>
+            <div className="ig-switches">
+              <label className="ig-switch">
+                <span className="ig-switch-txt">
+                  <b>Já foi postado no Instagram</b>
+                  <small>Para registrar o que já está no ar</small>
+                </span>
+                <input type="checkbox" checked={postedValue} onChange={(e) => setPosted(e.target.checked)} />
+                <span className="ig-switch-track" aria-hidden="true">
+                  <span className="ig-switch-knob" />
+                </span>
+              </label>
+              <label className="ig-switch">
+                <span className="ig-switch-txt">
+                  <b>Fixar no topo do perfil</b>
+                  <small>Até 3 posts, como no Instagram</small>
+                </span>
+                <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+                <span className="ig-switch-track" aria-hidden="true">
+                  <span className="ig-switch-knob" />
+                </span>
+              </label>
+            </div>
 
             {error && <p className="auth-error">{error}</p>}
           </div>
@@ -1270,7 +1362,6 @@ function ProfileEditor({ brand, onClose }) {
 const VIEWS = [
   { key: "grade", label: "Grade", icon: "grid" },
   { key: "reels", label: "Reels", icon: "reels" },
-  { key: "feed", label: "Feed", icon: "feed" },
   { key: "calendario", label: "Calendário", icon: "calendar" },
 ];
 const FILTERS = [
@@ -1287,7 +1378,8 @@ export default function Conteudos() {
   const { data: users } = useCollection("users", "createdAt", "asc");
   const [view, setView] = useState(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) || "grade";
+      const v = localStorage.getItem(VIEW_KEY);
+      return ["grade", "reels", "calendario"].includes(v) ? v : "grade";
     } catch {
       return "grade";
     }
@@ -1298,7 +1390,10 @@ export default function Conteudos() {
   const [editor, setEditor] = useState(null); // null | { post?, date? }
   const [profileOpen, setProfileOpen] = useState(false);
   const [dragging, setDragging] = useState(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null); // { text, kind, id }
+  const [exiting, setExiting] = useState(() => new Set());
+  const [fresh, setFresh] = useState(() => new Set());
+  const known = useRef(null);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -1309,11 +1404,49 @@ export default function Conteudos() {
     }
   }, [view]);
 
-  const showToast = useCallback((t) => {
-    setToast(t);
+  const showToast = useCallback((text, kind = "info") => {
+    setToast({ text, kind, id: Date.now() });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 2200);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
+
+  // posts que acabaram de aparecer (criados agora, por você ou pelo sócio) ganham um destaque
+  useEffect(() => {
+    if (loading) return;
+    const ids = posts.map((p) => p.id);
+    if (known.current === null) {
+      known.current = new Set(ids);
+      return;
+    }
+    const added = ids.filter((i) => !known.current.has(i));
+    ids.forEach((i) => known.current.add(i));
+    if (added.length) {
+      setFresh(new Set(added));
+      const t = setTimeout(() => setFresh(new Set()), 1600);
+      return () => clearTimeout(t);
+    }
+  }, [posts, loading]);
+
+  // excluir: a miniatura encolhe e some, depois apaga do banco
+  const removePost = useCallback(
+    async (p) => {
+      setExiting((s) => new Set(s).add(p.id));
+      await new Promise((r) => setTimeout(r, 420));
+      try {
+        await deleteDoc(doc(db, "contentPosts", p.id));
+        showToast("Post excluído", "delete");
+      } catch (e) {
+        console.error(e);
+        alert("Não deu para excluir. Tente de novo.");
+      }
+      setExiting((s) => {
+        const n = new Set(s);
+        n.delete(p.id);
+        return n;
+      });
+    },
+    [showToast]
+  );
 
   const prof = settings.find((s) => s.id === "contentProfile") || {};
   const brand = {
@@ -1374,9 +1507,7 @@ export default function Conteudos() {
       {/* topo do perfil, igual ao Instagram */}
       <header className="ig-profile">
         <button type="button" className="ig-profile-avatar" onClick={() => setProfileOpen(true)} title="Editar perfil">
-          <span className="ig-ring">
-            <Avatar src={brand.avatar} name={brand.handle} size={96} />
-          </span>
+          <Avatar src={brand.avatar} name={brand.handle} size={96} />
         </button>
         <div className="ig-profile-info">
           <div className="ig-profile-row">
@@ -1419,13 +1550,17 @@ export default function Conteudos() {
 
       {/* abas de visualização */}
       <nav className="ig-tabs">
-        {VIEWS.map((v) => (
-          <button type="button" key={v.key} className={view === v.key ? "on" : ""} onClick={() => setView(v.key)}>
-            <I name={v.icon} size={14} /> <span>{v.label}</span>
-          </button>
-        ))}
+        <div className="ig-tabs-in" style={{ "--n": VIEWS.length, "--i": Math.max(0, VIEWS.findIndex((v) => v.key === view)) }}>
+          {VIEWS.map((v) => (
+            <button type="button" key={v.key} className={view === v.key ? "on" : ""} onClick={() => setView(v.key)}>
+              <I name={v.icon} size={14} /> <span>{v.label}</span>
+            </button>
+          ))}
+          <span className="ig-tabs-ind" aria-hidden="true" />
+        </div>
       </nav>
 
+      <div key={view} className="ig-view">
       {view !== "calendario" && (
         <div className="ig-toolbar">
           <div className="ig-chips">
@@ -1435,7 +1570,7 @@ export default function Conteudos() {
               </button>
             ))}
           </div>
-          {view !== "feed" && (
+          {(
             <button type="button" className={"ig-chip-btn" + (clean ? " on" : "")} onClick={() => setClean((v) => !v)} title="Esconde datas e situação para ver a grade como um seguidor veria">
               <I name="eye" size={14} /> {clean ? "Mostrar datas" : "Ver como seguidor"}
             </button>
@@ -1469,10 +1604,13 @@ export default function Conteudos() {
               <span className="touch">Para trocar a ordem, abra o post e use ⋯ → Trocar.</span>
             </p>}
           <div className={"ig-grid" + (view === "reels" ? " reels" : "")}>
-            {shown.map((p) => (
+            {shown.map((p, i) => (
               <GridTile
                 key={p.id}
                 post={p}
+                index={i}
+                fresh={fresh.has(p.id)}
+                exiting={exiting.has(p.id)}
                 clean={clean}
                 onOpen={(x) => setOpenId(x.id)}
                 dragging={dragging}
@@ -1485,15 +1623,8 @@ export default function Conteudos() {
         </>
       )}
 
-      {view === "feed" && shown.length > 0 && (
-        <div className="ig-feed">
-          {shown.map((p) => (
-            <FeedCard key={p.id} post={p} brand={brand} usersById={usersById} onOpen={(x) => setOpenId(x.id)} onToast={showToast} />
-          ))}
-        </div>
-      )}
-
       {view === "calendario" && <CalendarView posts={posts} onOpen={(p) => setOpenId(p.id)} onNew={(date) => setEditor({ date })} />}
+      </div>
 
       {openPost && !editor && (
         <PostViewer
@@ -1505,6 +1636,7 @@ export default function Conteudos() {
           onClose={() => setOpenId(null)}
           onOpen={(p) => setOpenId(p.id)}
           onEdit={() => setEditor({ post: openPost })}
+          onDelete={removePost}
           onToast={showToast}
         />
       )}
@@ -1514,12 +1646,28 @@ export default function Conteudos() {
           defaultDate={editor.date}
           onClose={(saved) => {
             setEditor(null);
-            if (saved) showToast(editor.post ? "Post atualizado" : "Post planejado");
+            if (!saved) return;
+            if (saved.posted) showToast(saved.isNew ? "Post registrado como postado" : "Post atualizado", "post");
+            else if ((toDate(saved.scheduledAt) || 0) > new Date()) showToast(`Agendado para ${shortDate(saved.scheduledAt)}`, "schedule");
+            else showToast(saved.isNew ? "Post planejado" : "Post atualizado", "post");
           }}
         />
       )}
       {profileOpen && <ProfileEditor brand={brand} onClose={() => setProfileOpen(false)} />}
-      {toast && createPortal(<div className="ig-toast">{toast}</div>, document.body)}
+      {toast &&
+        createPortal(
+          <div key={toast.id} className={"ig-toast " + toast.kind}>
+            <span className="ig-toast-icon">
+              {toast.kind === "delete" ? <I name="trash" size={16} /> : toast.kind === "schedule" ? <I name="clock" size={16} /> : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path className="ig-check-path" d="m5 12 5 5 9-10" />
+                </svg>
+              )}
+            </span>
+            {toast.text}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
