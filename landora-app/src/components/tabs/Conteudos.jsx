@@ -37,6 +37,7 @@ import {
   sameKey,
   matchFileToPost,
   naturalCompare,
+  dataUrlToFile,
   postStatus,
   relativeTime,
   shortDate,
@@ -1365,27 +1366,77 @@ function ImportModal({ file, existing, onClose, onDone }) {
       .text()
       .then((text) => {
         const { posts, skipped } = parseImport(text);
-        const have = new Set(existing.map(sameKey));
-        const fresh = posts.filter((p) => !have.has(sameKey(p)));
-        const sorted = [...fresh].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
-        setState({ posts: sorted, dupes: posts.length - fresh.length, skipped });
+        const have = new Map(existing.map((p) => [sameKey(p), p]));
+        // post que já está no app: se ele ainda não tem mídia e o arquivo traz, a mídia entra nele
+        const list = [];
+        let dupes = 0;
+        for (const p of posts) {
+          const old = have.get(sameKey(p));
+          if (!old) list.push(p);
+          else if (!(old.media || []).length && p.media.length) list.push({ ...p, existingId: old.id });
+          else dupes++;
+        }
+        const sorted = list.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+        setState({ posts: sorted, dupes, skipped });
       })
       .catch((e) => setState({ error: e.message || "Não deu para ler o arquivo." }));
   }, [file, existing]);
+
+  async function upload(item, folder) {
+    const file = dataUrlToFile(item.data, item.name || "midia");
+    if (item.type === "video") {
+      if (file.size > 100 * 1024 * 1024) throw new Error(`"${file.name}" passa de 100 MB (limite do Cloudinary gratuito).`);
+      return uploadFile(file, folder, "video");
+    }
+    return uploadImage(await shrinkImage(file, 2160, 0.9), folder);
+  }
 
   async function run() {
     setBusy(true);
     try {
       const pinnedNow = existing.filter((p) => p.pinned).length;
       let room = Math.max(0, MAX_PINNED - pinnedNow);
-      const list = state.posts.map((p) => {
+      // sobe os arquivos que vieram dentro do JSON (2 de cada vez)
+      const jobs = [];
+      state.posts.forEach((p, pi) => {
+        p.media.forEach((m, mi) => m.data && jobs.push({ pi, mi, item: m }));
+        if (p.coverData) jobs.push({ pi, cover: true, item: { data: p.coverData, type: "image", name: "capa" } });
+      });
+      const up = {};
+      let done = 0;
+      setState((s) => ({ ...s, progress: { done: 0, total: jobs.length } }));
+      const queue = [...jobs];
+      async function worker() {
+        while (queue.length) {
+          const j = queue.shift();
+          const res = await upload(j.item, j.cover ? FOLDER + "/capas" : FOLDER);
+          up[j.cover ? `c${j.pi}` : `${j.pi}-${j.mi}`] = res;
+          done++;
+          setState((s) => ({ ...s, progress: { done, total: jobs.length } }));
+        }
+      }
+      await Promise.all([worker(), worker()]);
+      const list = state.posts.map((p, pi) => {
         const pinned = p.pinned && room > 0;
         if (pinned) room--;
-        return { ...p, pinned };
+        const { coverData, ...rest } = p;
+        return {
+          ...rest,
+          pinned,
+          coverUrl: up[`c${pi}`]?.url || p.coverUrl || null,
+          media: p.media.map((m, mi) =>
+            m.data ? { url: up[`${pi}-${mi}`].url, type: m.type, publicId: up[`${pi}-${mi}`].publicId || null } : { url: m.url, type: m.type, publicId: null }
+          ),
+        };
       });
       for (let i = 0; i < list.length; i += 400) {
         const batch = writeBatch(db);
         for (const p of list.slice(i, i + 400)) {
+          if (p.existingId) {
+            const { existingId, pinned, ...rest } = p;
+            batch.update(doc(db, "contentPosts", existingId), { media: rest.media, coverUrl: rest.coverUrl, format: rest.format, updatedAt: serverTimestamp() });
+            continue;
+          }
           batch.set(doc(collection(db, "contentPosts")), {
             ...p,
             likes: [],
@@ -1417,7 +1468,7 @@ function ImportModal({ file, existing, onClose, onDone }) {
           <button type="button" className="btn-link ig-share" onClick={run} disabled={busy || !n}>
             {busy ? (
               <span className="ig-share-busy">
-                <span className="ig-mini-spin" /> Importando
+                <span className="ig-mini-spin" /> {state.progress?.total ? `Subindo ${state.progress.done}/${state.progress.total}` : "Importando"}
               </span>
             ) : (
               `Importar ${n || ""}`
@@ -1434,11 +1485,19 @@ function ImportModal({ file, existing, onClose, onDone }) {
             </div>
           )}
           {state.error && <p className="auth-error">{state.error}</p>}
+          {busy && state.progress?.total > 0 && (
+            <div className="ig-progress">
+              <span style={{ width: `${(state.progress.done / state.progress.total) * 100}%` }} />
+            </div>
+          )}
           {state.posts && (
             <>
               <p className="ig-import-sum">
-                <b>{n}</b> {n === 1 ? "post novo" : "posts novos"}
-                {state.dupes > 0 && <span className="muted"> · {state.dupes} já estavam no app e serão pulados</span>}
+                <b>{n}</b> {n === 1 ? "post" : "posts"}
+                {state.posts.some((p) => p.existingId) && (
+                  <span className="muted"> · {state.posts.filter((p) => p.existingId).length} já estavam no app e vão receber a mídia</span>
+                )}
+                {state.dupes > 0 && <span className="muted"> · {state.dupes} já estavam completos e serão pulados</span>}
                 {state.skipped.length > 0 && <span className="warn"> · {state.skipped.length} com erro</span>}
               </p>
               <div className="ig-import-list">
@@ -1447,12 +1506,21 @@ function ImportModal({ file, existing, onClose, onDone }) {
                     <span className="ig-import-date">{shortDate(p.scheduledAt)}</span>
                     <span className={"ig-import-fmt " + p.format}>{FORMATS.find((f) => f.key === p.format)?.label}</span>
                     <span className="ig-import-title">{p.title || (p.caption || "").split("\n")[0] || "Sem título"}</span>
+                    {p.media.length > 0 && (
+                      <span className="ig-import-media">
+                        <I name={p.media.some((m) => m.type === "video") ? "play" : "image"} size={11} /> {p.media.length}
+                      </span>
+                    )}
                     {p.pinned && <I name="pin" size={12} />}
                   </div>
                 ))}
               </div>
               {state.skipped.length > 0 && <p className="ig-import-err">{state.skipped.join(" · ")}</p>}
-              <p className="muted ig-import-hint">Os posts entram sem imagem. Abra cada um e suba o vídeo ou as imagens quando estiverem prontos.</p>
+              <p className="muted ig-import-hint">
+                {state.posts.some((p) => p.media.length)
+                  ? "Os vídeos e imagens que vieram no arquivo sobem para o app na hora de importar. Pode levar alguns minutos; não feche a aba."
+                  : "Os posts entram sem imagem. Abra cada um e suba o vídeo ou as imagens quando estiverem prontos."}
+              </p>
             </>
           )}
         </div>

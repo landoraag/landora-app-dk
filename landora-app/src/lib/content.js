@@ -186,10 +186,15 @@ export function parseImport(text) {
     let when = str(raw.scheduledAt, 16);
     if (/^\d{4}-\d{2}-\d{2}$/.test(when)) when += "T18:30";
     if (!ISO_RE.test(when) || !toDate(when)) return skipped.push(`#${i + 1}: data inválida (use AAAA-MM-DDTHH:mm)`);
+    // cada mídia pode vir como link (url) ou o próprio arquivo dentro do JSON (data: "data:video/mp4;base64,...")
     const media = (Array.isArray(raw.media) ? raw.media : [])
       .slice(0, MAX_MEDIA)
-      .map((m) => ({ url: httpsUrl(m?.url), type: m?.type === "video" ? "video" : "image", publicId: null }))
-      .filter((m) => m.url);
+      .map((m) => {
+        const data = typeof m?.data === "string" && /^data:(image|video)\/[a-z0-9.+-]+;base64,/i.test(m.data) ? m.data : "";
+        const type = m?.type === "video" || data.startsWith("data:video") ? "video" : "image";
+        return { url: httpsUrl(m?.url), data, name: str(m?.name, 200), type, publicId: null };
+      })
+      .filter((m) => m.url || m.data);
     const format = FORMATS.some((f) => f.key === raw.format) ? raw.format : media.length > 1 ? "carrossel" : "post";
     posts.push({
       title: str(raw.title, 120).trim(),
@@ -199,6 +204,7 @@ export function parseImport(text) {
       media,
       coverIndex: 0,
       coverUrl: httpsUrl(raw.coverUrl) || null,
+      coverData: typeof raw.coverData === "string" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(raw.coverData) ? raw.coverData : "",
       scheduledAt: when,
       posted: raw.posted === true,
       pinned: raw.pinned === true,
@@ -250,4 +256,15 @@ export function matchFileToPost(fileName, posts) {
 
 export function naturalCompare(a, b) {
   return a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" });
+}
+
+// transforma "data:...;base64,..." em arquivo para subir
+export function dataUrlToFile(dataUrl, name = "arquivo") {
+  const [head, b64] = dataUrl.split(",");
+  const mime = head.match(/^data:([^;]+)/)[1];
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const ext = mime.split("/")[1].replace("quicktime", "mov").replace("jpeg", "jpg");
+  return new File([bytes], /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${ext}`, { type: mime });
 }
