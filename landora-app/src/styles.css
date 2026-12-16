@@ -3215,3 +3215,18 @@ html.has-pseudo-fs .telao-stage.is-fs { position: fixed; inset: 0; z-index: 1000
 @media (max-width: 560px) { .ig-bulk-row { grid-template-columns: 44px minmax(0, 1fr); } .ig-bulk-row select, .ig-bulk-ok { grid-column: 1 / -1; } }
 
 .ig-import-media { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; font-weight: 700; color: #4ade80; flex-shrink: 0; }
+
+/* ---------- Conteúdos: carrossel que desliza e grade sem borda ---------- */
+.ig-tile.st-agendado::after, .ig-tile.st-hoje::after { content: none; }
+.ig-media { touch-action: pan-y; }
+.ig-media.dragging { cursor: grabbing; }
+.ig-track { position: absolute; inset: 0; display: flex; will-change: transform; }
+.ig-slide { flex: 0 0 100%; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
+.ig-slide img, .ig-slide video { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+.ig-media.contain .ig-slide img, .ig-media.contain .ig-slide video { object-fit: contain; }
+.ig-media img { animation: none; }
+.ig-media-empty { position: relative; z-index: 1; }
+.ig-dots span { transition: background .25s, transform .25s; }
+.ig-dots span.on { transform: scale(1.15); }
+.ig-nav { transition: opacity .2s, transform .15s; }
+.ig-nav:active { transform: translateY(-50%) scale(.9); }

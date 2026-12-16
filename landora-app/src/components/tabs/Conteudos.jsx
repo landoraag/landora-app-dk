@@ -258,46 +258,91 @@ async function swapDates(a, b) {
 function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false, onAddMedia }) {
   const media = post.media || [];
   const [i, setI] = useState(0);
+  const [drag, setDrag] = useState(0); // px que o dedo/mouse arrastou
+  const [dragging, setDragging] = useState(false);
   const [burst, setBurst] = useState(0);
-  const touch = useRef(null);
+  const boxRef = useRef(null);
+  const g = useRef(null); // gesto em andamento
   const lastTap = useRef(0);
   const isReels = formatOf(post) === "reels";
 
   useEffect(() => setI(0), [post.id]);
   const idx = Math.min(i, Math.max(0, media.length - 1));
-  const m = media[idx];
+  const go = (n) => setI(Math.max(0, Math.min(media.length - 1, n)));
 
-  function tap() {
-    const now = Date.now();
-    if (now - lastTap.current < 300) {
-      setBurst((b) => b + 1);
-      onDoubleTap?.();
-      lastTap.current = 0;
-    } else lastTap.current = now;
+  // já deixa as imagens do carrossel baixadas (a próxima aparece na hora)
+  useEffect(() => {
+    media.forEach((m) => {
+      if (m.type !== "video" && m.url) {
+        const im = new Image();
+        im.decoding = "async";
+        im.src = imageThumb(m.url, 1080);
+      }
+    });
+  }, [post.id, media.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function like() {
+    setBurst((b) => b + 1);
+    onDoubleTap?.();
   }
 
-  function onTouchStart(e) {
-    touch.current = e.touches[0].clientX;
+  function onPointerDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest("button, video")) return;
+    g.current = { x: e.clientX, y: e.clientY, id: e.pointerId, axis: null, w: boxRef.current?.offsetWidth || 1 };
   }
-  function onTouchEnd(e) {
-    if (touch.current == null) return;
-    const dx = e.changedTouches[0].clientX - touch.current;
-    touch.current = null;
-    if (Math.abs(dx) < 40) return;
-    if (dx < 0) setI((v) => Math.min(media.length - 1, v + 1));
-    else setI((v) => Math.max(0, v - 1));
+  function onPointerMove(e) {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!s.axis) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (s.axis === "x" && media.length > 1) {
+        setDragging(true);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+    }
+    if (s.axis !== "x" || media.length < 2) return;
+    // nas pontas, resiste (como no Instagram)
+    const edge = (idx === 0 && dx > 0) || (idx === media.length - 1 && dx < 0);
+    setDrag(edge ? dx / 3 : dx);
+  }
+  function onPointerUp(e) {
+    const s = g.current;
+    g.current = null;
+    if (!s) return;
+    if (!s.axis) {
+      // toque simples: dois toques = curtir
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        like();
+        lastTap.current = 0;
+      } else lastTap.current = now;
+      return;
+    }
+    if (s.axis === "x" && media.length > 1) {
+      const dx = e.clientX - s.x;
+      if (dx < -s.w * 0.18) go(idx + 1);
+      else if (dx > s.w * 0.18) go(idx - 1);
+    }
+    setDragging(false);
+    setDrag(0);
   }
 
   return (
     <div
-      className={"ig-media" + (isReels ? " reels" : "") + (fit === "contain" ? " contain" : "")}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-      onClick={tap}
+      ref={boxRef}
+      className={"ig-media" + (isReels ? " reels" : "") + (fit === "contain" ? " contain" : "") + (dragging ? " dragging" : "")}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
     >
-      {!m && (
+      {!media.length && (
         <div className="ig-media-empty">
-          <I name={formatOf(post) === "reels" ? "reels" : "image"} size={44} />
+          <I name={isReels ? "reels" : "image"} size={44} />
           <span>Esse post ainda não tem mídia</span>
           {onAddMedia && (
             <button
@@ -313,25 +358,40 @@ function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false, onA
           )}
         </div>
       )}
-      {m?.type === "video" ? (
-        <video
-          key={m.url}
-          src={m.url}
-          poster={(post.coverUrl && idx === 0 ? imageThumb(post.coverUrl, 1080) : videoThumb(m.url, 1080)) || undefined}
-          controls
-          playsInline
-          loop
-          muted={autoPlay}
-          autoPlay={autoPlay}
-          onClick={(e) => e.stopPropagation()}
-          onDoubleClick={() => {
-            setBurst((b) => b + 1);
-            onDoubleTap?.();
+
+      {media.length > 0 && (
+        <div
+          className="ig-track"
+          style={{
+            transform: `translate3d(calc(${-idx * 100}% + ${drag}px), 0, 0)`,
+            transition: dragging ? "none" : "transform .38s cubic-bezier(.22,.8,.24,1)",
           }}
-        />
-      ) : m ? (
-        <img key={m.url} src={imageThumb(m.url, 1440)} alt="" draggable={false} />
-      ) : null}
+        >
+          {media.map((m, k) => (
+            <div className="ig-slide" key={m.url + k} aria-hidden={k !== idx}>
+              {m.type === "video" ? (
+                k === idx ? (
+                  <video
+                    src={m.url}
+                    poster={(post.coverUrl && k === 0 ? imageThumb(post.coverUrl, 1080) : videoThumb(m.url, 1080)) || undefined}
+                    controls
+                    playsInline
+                    loop
+                    preload="auto"
+                    muted={autoPlay}
+                    autoPlay={autoPlay}
+                    onDoubleClick={like}
+                  />
+                ) : (
+                  <img src={videoThumb(m.url, 1080) || m.url} alt="" draggable={false} />
+                )
+              ) : (
+                <img src={imageThumb(m.url, 1080)} alt="" draggable={false} decoding="async" loading="eager" />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {burst > 0 && (
         <span key={burst} className="ig-burst">
@@ -345,39 +405,21 @@ function MediaCarousel({ post, onDoubleTap, fit = "cover", autoPlay = false, onA
             {idx + 1}/{media.length}
           </span>
           {idx > 0 && (
-            <button
-              type="button"
-              className="ig-nav left"
-              onClick={(e) => {
-                e.stopPropagation();
-                setI(idx - 1);
-              }}
-              aria-label="Anterior"
-            >
+            <button type="button" className="ig-nav left" onClick={() => go(idx - 1)} aria-label="Anterior">
               <I name="left" size={18} />
             </button>
           )}
           {idx < media.length - 1 && (
-            <button
-              type="button"
-              className="ig-nav right"
-              onClick={(e) => {
-                e.stopPropagation();
-                setI(idx + 1);
-              }}
-              aria-label="Próxima"
-            >
+            <button type="button" className="ig-nav right" onClick={() => go(idx + 1)} aria-label="Próxima">
               <I name="right" size={18} />
             </button>
           )}
+          <div className="ig-dots">
+            {media.map((_, k) => (
+              <span key={k} className={k === idx ? "on" : ""} />
+            ))}
+          </div>
         </>
-      )}
-      {media.length > 1 && (
-        <div className="ig-dots">
-          {media.map((_, k) => (
-            <span key={k} className={k === idx ? "on" : ""} />
-          ))}
-        </div>
       )}
     </div>
   );
