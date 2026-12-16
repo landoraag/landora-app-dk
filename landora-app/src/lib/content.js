@@ -215,7 +215,9 @@ export function parseImport(text) {
 
 // mesmo post já existe? (mesmo dia/horário e mesmo título ou mesma legenda)
 export function sameKey(p) {
-  return `${p.scheduledAt}|${(p.title || "").trim().toLowerCase() || (p.caption || "").slice(0, 60).toLowerCase()}`;
+  // com código no nome (P1, #5…), vale o dia/horário + código, mesmo que o resto do nome mude
+  const code = (p.title || "").match(/^\s*(p\d+|#\d+)/i)?.[1]?.toLowerCase();
+  return `${p.scheduledAt}|${code || (p.title || "").trim().toLowerCase() || (p.caption || "").slice(0, 60).toLowerCase()}`;
 }
 
 // ---------- Subir mídias em lote: descobre o post pelo nome do arquivo ----------

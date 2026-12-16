@@ -1434,7 +1434,15 @@ function ImportModal({ file, existing, onClose, onDone }) {
         for (const p of list.slice(i, i + 400)) {
           if (p.existingId) {
             const { existingId, pinned, ...rest } = p;
-            batch.update(doc(db, "contentPosts", existingId), { media: rest.media, coverUrl: rest.coverUrl, format: rest.format, updatedAt: serverTimestamp() });
+            batch.update(doc(db, "contentPosts", existingId), {
+              media: rest.media,
+              coverUrl: rest.coverUrl,
+              format: rest.format,
+              title: rest.title,
+              caption: rest.caption,
+              notes: rest.notes,
+              updatedAt: serverTimestamp(),
+            });
             continue;
           }
           batch.set(doc(collection(db, "contentPosts")), {
