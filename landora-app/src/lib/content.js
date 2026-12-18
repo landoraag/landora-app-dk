@@ -35,14 +35,56 @@ export function dayKey(iso) {
 
 // Situação do post: postado, agendado (futuro), hoje, ou pendente (data passou e não foi marcado).
 export function postStatus(post, now = new Date()) {
-  if (post.posted) return { key: "postado", label: "Postado" };
+  if (post.posted || post.status === "postado") return { key: "postado", label: "Postado" };
   const d = toDate(post.scheduledAt);
   if (!d) return { key: "rascunho", label: "Sem data" };
   if (d > now) {
     const sameDay = dayKey(post.scheduledAt) === dayKey(localISO(now));
     return sameDay ? { key: "hoje", label: "Hoje" } : { key: "agendado", label: "Agendado" };
   }
-  return { key: "pendente", label: "Pendente" };
+  return { key: "pendente", label: "Atrasado" };
+}
+
+// ---------------------------------------------------------------- fila de publicação
+// Estado do post na fila de publicação (campo "status" no Firestore). É diferente do
+// postStatus acima, que só olha a data. Posts antigos sem "status" contam como "pendente"
+// (ou "postado", se já estavam marcados como postados).
+//   pendente → aprovado (botão "Aprovar semana") → publicando → postado | erro
+export const QUEUE_STATES = {
+  pendente: { label: "Pendente", hint: "Aguardando aprovação" },
+  aprovado: { label: "Aprovado", hint: "Na fila para publicar no horário" },
+  publicando: { label: "Publicando", hint: "Sendo enviado ao Instagram agora" },
+  postado: { label: "Postado", hint: "Publicado no Instagram" },
+  erro: { label: "Erro", hint: "A publicação falhou" },
+};
+
+export function queueStatus(post) {
+  if (post && QUEUE_STATES[post.status]) return post.status;
+  return post?.posted ? "postado" : "pendente";
+}
+
+// Só dá para desfazer a aprovação enquanto o publicador ainda não pegou o post.
+export function canUnapprove(post) {
+  const s = queueStatus(post);
+  return s === "aprovado" || s === "erro";
+}
+
+// O publicador precisa de um link https para a Meta baixar cada arquivo.
+export function hasValidMedia(post) {
+  const media = post?.media || [];
+  return media.length > 0 && media.every((m) => typeof m?.url === "string" && /^https:\/\/\S+$/.test(m.url));
+}
+
+// Posts pendentes dos próximos 7 dias (a partir de agora), do mais cedo para o mais tarde.
+export function weekPending(posts, now = new Date(), days = 7) {
+  const end = new Date(now.getTime() + days * 86400000);
+  return posts
+    .filter((p) => queueStatus(p) === "pendente")
+    .filter((p) => {
+      const d = toDate(p.scheduledAt);
+      return d && d >= now && d <= end;
+    })
+    .sort((a, b) => String(a.scheduledAt).localeCompare(String(b.scheduledAt)));
 }
 
 function localISO(d) {

@@ -6,6 +6,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   serverTimestamp,
   setDoc,
@@ -39,6 +40,11 @@ import {
   naturalCompare,
   dataUrlToFile,
   postStatus,
+  QUEUE_STATES,
+  queueStatus,
+  canUnapprove,
+  hasValidMedia,
+  weekPending,
   relativeTime,
   shortDate,
   sortForGrid,
@@ -471,6 +477,30 @@ function LikesLine({ post, usersById, uid }) {
   );
 }
 
+// ---------------------------------------------------------------- fila de publicação
+// Voltar um post aprovado (ou com erro) para pendente. Os campos que o publicador grava
+// (igMediaId, publicadoEm, tentativas, erroMsg) ficam como estão: servem de histórico.
+async function unapprove(post) {
+  await updateDoc(doc(db, "contentPosts", post.id), {
+    status: "pendente",
+    aprovadoEm: deleteField(),
+    aprovadoPor: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+function QueueBadge({ post, compact = false }) {
+  const s = queueStatus(post);
+  const info = QUEUE_STATES[s];
+  const tip = s === "erro" && post.erroMsg ? `${info.hint}: ${post.erroMsg}` : info.hint;
+  return (
+    <span className={"ig-q ig-q-" + s + (compact ? " compact" : "")} title={tip}>
+      <span className="ig-q-dot" aria-hidden="true" />
+      {info.label}
+    </span>
+  );
+}
+
 function StatusChip({ post }) {
   const s = postStatus(post);
   return <span className={"ig-status " + s.key}>{s.label}</span>;
@@ -486,9 +516,18 @@ function ActionsRow({ post, uid, onComment, onToast }) {
       onToast?.("Não deu para copiar");
     }
   }
+  const isPosted = !!post.posted || queueStatus(post) === "postado";
   async function togglePosted() {
-    await updateDoc(doc(db, "contentPosts", post.id), { posted: !post.posted, updatedAt: serverTimestamp() });
-    onToast?.(post.posted ? "Voltou para não postado" : "Marcado como postado", post.posted ? "info" : "post");
+    if (queueStatus(post) === "publicando") {
+      onToast?.("Esse post está sendo publicado agora. Espere terminar.");
+      return;
+    }
+    await updateDoc(doc(db, "contentPosts", post.id), {
+      posted: !isPosted,
+      status: isPosted ? "pendente" : "postado",
+      updatedAt: serverTimestamp(),
+    });
+    onToast?.(isPosted ? "Voltou para não postado" : "Marcado como postado", isPosted ? "info" : "post");
   }
   return (
     <div className="ig-actions">
@@ -504,12 +543,12 @@ function ActionsRow({ post, uid, onComment, onToast }) {
       <span className="ig-act-spacer" />
       <button
         type="button"
-        className={"ig-act" + (post.posted ? " posted" : "")}
+        className={"ig-act" + (isPosted ? " posted" : "")}
         onClick={togglePosted}
-        aria-label={post.posted ? "Postado" : "Marcar como postado"}
-        title={post.posted ? "Postado (clique para desfazer)" : "Marcar como postado"}
+        aria-label={isPosted ? "Postado" : "Marcar como postado"}
+        title={isPosted ? "Postado (clique para desfazer)" : "Marcar como postado"}
       >
-        <I name="check" filled={!!post.posted} />
+        <I name="check" filled={isPosted} />
       </button>
     </div>
   );
@@ -617,6 +656,11 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
           <button type="button" onClick={() => (setOpen(false), onEdit())}>
             Editar
           </button>
+          {canUnapprove(post) && (
+            <button type="button" onClick={() => run(() => unapprove(post).then(() => onToast?.("Voltou para pendente")))}>
+              Voltar para pendente
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -645,8 +689,9 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
             type="button"
             onClick={() =>
               run(async () => {
-                const { id, likes, comments, createdAt, updatedAt, ...rest } = post;
-                await addDoc(collection(db, "contentPosts"), { ...rest, posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
+                // eslint-disable-next-line no-unused-vars
+                const { id, likes, comments, createdAt, updatedAt, status, aprovadoEm, aprovadoPor, publicadoEm, igMediaId, erroMsg, tentativas, ...rest } = post;
+                await addDoc(collection(db, "contentPosts"), { ...rest, status: "pendente", posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
                 onToast?.("Post duplicado", "post");
               })
             }
@@ -686,6 +731,7 @@ function PostHeader({ post, brand, children }) {
           {shortDate(post.scheduledAt)}
         </span>
       </div>
+      <QueueBadge post={post} />
       <StatusChip post={post} />
       {children}
     </div>
@@ -780,6 +826,7 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
               pinnedCount={pinnedCount}
             />
           </PostHeader>
+          <QueueBar post={post} onToast={onToast} />
           <div className="ig-viewer-scroll">
             {post.title && <div className="ig-post-title">{post.title}</div>}
             {post.caption && (
@@ -818,6 +865,50 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
       </div>
     </div>,
     document.body
+  );
+}
+
+// Faixa embaixo do cabeçalho do post aberto: mostra o que está acontecendo na fila e deixa desfazer.
+function QueueBar({ post, onToast }) {
+  const s = queueStatus(post);
+  const [busy, setBusy] = useState(false);
+  if (s === "pendente") return null;
+  async function back() {
+    setBusy(true);
+    try {
+      await unapprove(post);
+      onToast?.("Voltou para pendente");
+    } catch (e) {
+      console.error(e);
+      alert("Não deu para desfazer. Se o post já começou a ser publicado, espere terminar.");
+    }
+    setBusy(false);
+  }
+  const when = post.publicadoEm?.toDate ? post.publicadoEm.toDate() : null;
+  return (
+    <div className={"ig-qbar ig-qbar-" + s}>
+      <div className="ig-qbar-txt">
+        <b>{QUEUE_STATES[s].label}</b>
+        {s === "aprovado" && <span>Vai ser publicado em {longDate(post.scheduledAt)}.</span>}
+        {s === "publicando" && <span>Enviando para o Instagram…</span>}
+        {s === "postado" && (
+          <span>
+            {when ? `Publicado em ${when.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.` : "Publicado."}
+          </span>
+        )}
+        {s === "erro" && (
+          <span>
+            {post.erroMsg || "A publicação falhou e o motivo não foi informado."}
+            {post.tentativas > 0 && ` (${post.tentativas} ${post.tentativas === 1 ? "tentativa" : "tentativas"})`}
+          </span>
+        )}
+      </div>
+      {canUnapprove(post) && (
+        <button type="button" className="ig-qbar-btn" onClick={back} disabled={busy}>
+          {busy ? <span className="ig-mini-spin" /> : "Voltar para pendente"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -864,6 +955,11 @@ function GridTile({ post, index = 0, fresh, exiting, onOpen, clean, dragging, on
           {post.title && <b>{post.title}</b>}
           <small>Falta a mídia</small>
         </span>}
+      {!clean && queueStatus(post) !== "pendente" && (
+        <span className="ig-tile-q">
+          <QueueBadge post={post} compact />
+        </span>
+      )}
       <span className="ig-tile-icons">
         {post.pinned && <I name="pin" size={16} />}
         {fmt === "carrossel" && <I name="carousel" size={18} />}
@@ -1099,6 +1195,11 @@ function PostEditor({ post, defaultDate, onClose: onCloseNow }) {
       posted: postedValue,
       pinned,
     };
+    if (post) {
+      const qs = queueStatus(post);
+      if (postedValue && qs !== "postado" && qs !== "publicando") payload.status = "postado";
+      if (!postedValue && qs === "postado") payload.status = "pendente";
+    }
     try {
       if (post) {
         await updateDoc(doc(db, "contentPosts", post.id), { ...payload, updatedAt: serverTimestamp() });
@@ -1580,6 +1681,130 @@ function ImportModal({ file, existing, onClose, onDone }) {
   );
 }
 
+// ---------------------------------------------------------------- aprovar a semana
+// Lista os posts pendentes dos próximos 7 dias. Post sem mídia com link válido fica bloqueado
+// (o publicador não teria o que enviar). Ao confirmar, marca os escolhidos como "aprovado" de uma vez.
+function ApproveWeekModal({ posts, onClose, onDone }) {
+  const { user, profile } = useAuth();
+  const list = useMemo(() => weekPending(posts), [posts]);
+  const [sel, setSel] = useState(() => new Set(list.filter(hasValidMedia).map((p) => p.id)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [closing, setClosing] = useState(false);
+  const close = (r) => {
+    setClosing(true);
+    setTimeout(() => (r ? onDone(r) : onClose()), 220);
+  };
+  const blocked = list.filter((p) => !hasValidMedia(p));
+  const chosen = list.filter((p) => sel.has(p.id) && hasValidMedia(p));
+
+  function toggle(id) {
+    setSel((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  }
+
+  async function run() {
+    if (!chosen.length || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      // O Firestore aceita até 500 escritas por lote.
+      for (let i = 0; i < chosen.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const p of chosen.slice(i, i + 400)) {
+          batch.update(doc(db, "contentPosts", p.id), {
+            status: "aprovado",
+            aprovadoEm: serverTimestamp(),
+            aprovadoPor: profile?.nickname || user?.email || user?.uid || "",
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      close({ count: chosen.length });
+    } catch (e) {
+      console.error(e);
+      setError("Não deu para aprovar. Confira a conexão e tente de novo.");
+      setBusy(false);
+    }
+  }
+
+  return createPortal(
+    <div className={"modal-backdrop ig-editor-backdrop" + (closing ? " closing" : "")} onClick={() => !busy && close()}>
+      <div className="modal-card ig-import ig-approve" onClick={(e) => e.stopPropagation()}>
+        <div className="ig-editor-top">
+          <button type="button" className="btn-link" onClick={() => close()} disabled={busy}>
+            Cancelar
+          </button>
+          <h3>Aprovar semana</h3>
+          <button type="button" className="btn-link ig-share" onClick={run} disabled={busy || !chosen.length}>
+            {busy ? (
+              <span className="ig-share-busy">
+                <span className="ig-mini-spin" /> Aprovando
+              </span>
+            ) : (
+              `Aprovar ${chosen.length || ""}`
+            )}
+          </button>
+        </div>
+        <div className="ig-import-body">
+          {list.length === 0 ? (
+            <div className="ig-approve-empty">
+              <I name="check" size={30} />
+              <p>Nenhum post pendente nos próximos 7 dias.</p>
+              <p className="muted">Os posts aprovados ou já postados não aparecem aqui.</p>
+            </div>
+          ) : (
+            <>
+              <p className="ig-import-sum">
+                <b>{list.length}</b> {list.length === 1 ? "post pendente" : "posts pendentes"} nos próximos 7 dias
+                {chosen.length !== list.length && <span className="muted"> · {chosen.length} {chosen.length === 1 ? "marcado" : "marcados"}</span>}
+              </p>
+              {blocked.length > 0 && (
+                <div className="ig-approve-warn">
+                  <b>
+                    {blocked.length} {blocked.length === 1 ? "post está" : "posts estão"} sem mídia válida
+                  </b>
+                  <span>Sem vídeo ou imagem com link https o post não pode ser publicado. Suba a mídia (botão Subir mídias ou Editar) e aprove de novo.</span>
+                </div>
+              )}
+              <div className="ig-import-list">
+                {list.map((p, i) => {
+                  const ok = hasValidMedia(p);
+                  const fmt = formatOf(p);
+                  return (
+                    <label key={p.id} className={"ig-import-row ig-approve-row" + (ok ? "" : " blocked")} style={{ "--d": Math.min(i, 20) * 25 + "ms" }}>
+                      <input type="checkbox" className="ig-check" checked={ok && sel.has(p.id)} disabled={!ok || busy} onChange={() => toggle(p.id)} />
+                      <span className="ig-import-date">{shortDate(p.scheduledAt)}</span>
+                      <span className={"ig-import-fmt " + fmt}>{FORMATS.find((f) => f.key === fmt)?.label}</span>
+                      <span className="ig-import-title">{p.title || (p.caption || "").split("\n")[0] || "Sem título"}</span>
+                      {ok ? (
+                        <span className="ig-import-media">
+                          <I name={(p.media || []).some((m) => m.type === "video") ? "play" : "image"} size={11} /> {(p.media || []).length}
+                        </span>
+                      ) : (
+                        <span className="ig-approve-miss">Sem mídia</span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+              {error && <p className="auth-error">{error}</p>}
+              <p className="muted ig-import-hint">
+                Aprovados entram na fila e são publicados no horário marcado. Até começar a publicação, dá para voltar qualquer um para pendente (abra o post).
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 // ---------------------------------------------------------------- subir mídias em lote
 function BulkMediaModal({ files, posts, onClose, onDone }) {
   const [closing, setClosing] = useState(false);
@@ -1805,8 +2030,10 @@ const VIEWS = [
 const FILTERS = [
   { key: "todos", label: "Todos" },
   { key: "agendados", label: "Agendados" },
-  { key: "pendentes", label: "Pendentes" },
+  { key: "atrasados", label: "Atrasados" },
   { key: "postados", label: "Postados" },
+  { key: "fila", label: "Na fila" },
+  { key: "erros", label: "Com erro" },
 ];
 const VIEW_KEY = "landora:conteudos-view";
 
@@ -1836,6 +2063,7 @@ export default function Conteudos() {
   const [importFile, setImportFile] = useState(null);
   const mediaRef = useRef(null);
   const [bulkFiles, setBulkFiles] = useState(null);
+  const [approveOpen, setApproveOpen] = useState(false);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -1905,16 +2133,19 @@ export default function Conteudos() {
     return sorted.filter((p) => {
       const s = postStatus(p).key;
       if (filter === "agendados") return s === "agendado" || s === "hoje";
-      if (filter === "pendentes") return s === "pendente";
+      if (filter === "atrasados") return s === "pendente";
       if (filter === "postados") return s === "postado";
+      if (filter === "fila") return ["aprovado", "publicando"].includes(queueStatus(p));
+      if (filter === "erros") return queueStatus(p) === "erro";
       return true;
     });
   }, [sorted, filter]);
   const shown = view === "reels" ? filtered.filter((p) => formatOf(p) === "reels") : filtered;
 
   const counts = useMemo(() => {
-    const c = { total: posts.length, agendados: 0, postados: 0, pendentes: 0 };
+    const c = { total: posts.length, agendados: 0, postados: 0, pendentes: 0, erros: 0, semana: weekPending(posts).length };
     for (const p of posts) {
+      if (queueStatus(p) === "erro") c.erros++;
       const s = postStatus(p).key;
       if (s === "agendado" || s === "hoje") c.agendados++;
       else if (s === "postado") c.postados++;
@@ -1986,6 +2217,10 @@ export default function Conteudos() {
                 if (f) setImportFile(f);
               }}
             />
+            <button type="button" className="ig-btn-gray ig-approve-btn" onClick={() => setApproveOpen(true)} title="Revisar e aprovar os posts pendentes dos próximos 7 dias">
+              <I name="check" size={15} /> Aprovar semana
+              {counts.semana > 0 && <span className="ig-approve-count">{counts.semana}</span>}
+            </button>
             <button type="button" className="ig-btn-blue" onClick={() => setEditor({})}>
               <I name="plus" size={16} /> Novo post
             </button>
@@ -2001,8 +2236,13 @@ export default function Conteudos() {
               <b>{counts.postados}</b> {counts.postados === 1 ? "postado" : "postados"}
             </button>
             {counts.pendentes > 0 && (
-              <button type="button" className={"warn" + (filter === "pendentes" ? " on" : "")} onClick={() => setFilter(filter === "pendentes" ? "todos" : "pendentes")}>
-                <b>{counts.pendentes}</b> {counts.pendentes === 1 ? "pendente" : "pendentes"}
+              <button type="button" className={"warn" + (filter === "atrasados" ? " on" : "")} onClick={() => setFilter(filter === "atrasados" ? "todos" : "atrasados")}>
+                <b>{counts.pendentes}</b> {counts.pendentes === 1 ? "atrasado" : "atrasados"}
+              </button>
+            )}
+            {counts.erros > 0 && (
+              <button type="button" className={"err" + (filter === "erros" ? " on" : "")} onClick={() => setFilter(filter === "erros" ? "todos" : "erros")}>
+                <b>{counts.erros}</b> com erro
               </button>
             )}
           </div>
@@ -2121,6 +2361,16 @@ export default function Conteudos() {
             if (saved.posted) showToast(saved.isNew ? "Post registrado como postado" : "Post atualizado", "post");
             else if ((toDate(saved.scheduledAt) || 0) > new Date()) showToast(`Agendado para ${shortDate(saved.scheduledAt)}`, "schedule");
             else showToast(saved.isNew ? "Post planejado" : "Post atualizado", "post");
+          }}
+        />
+      )}
+      {approveOpen && (
+        <ApproveWeekModal
+          posts={posts}
+          onClose={() => setApproveOpen(false)}
+          onDone={({ count }) => {
+            setApproveOpen(false);
+            showToast(`${count} ${count === 1 ? "post aprovado" : "posts aprovados"} para publicar`, "schedule");
           }}
         />
       )}

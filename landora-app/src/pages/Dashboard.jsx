@@ -87,6 +87,7 @@ const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 import Avatar from "../components/Avatar";
 import Icon from "../components/Icons";
+import PublishAlerts from "../components/PublishAlerts";
 
 const TABS = [
   { to: "/inicio", label: "Início", icon: "home" },
@@ -297,6 +298,7 @@ export default function Dashboard() {
                 <Avatar src={profile?.photoURL} name={profile?.nickname} size={34} />
                 <span className="side-label side-user-name">{profile?.nickname}</span>
               </NavLink>
+              <PublishAlerts variant="side" />
               <button type="button" className="side-logout" onClick={logout} title="Sair" aria-label="Sair">
                 <Icon name="logout" size={18} />
               </button>
@@ -319,6 +321,7 @@ export default function Dashboard() {
             <img className="topbar-logo" src="/logomarca.png" alt="Landora" />
           </NavLink>
           <span className="topbar-page">{TABS.find((t) => location.pathname.startsWith(t.to))?.label || (location.pathname.startsWith("/perfil") ? "Perfil" : "")}</span>
+          <PublishAlerts variant="top" />
         </header>
 
         <div className={"drawer-backdrop" + (drawerOpen ? " open" : "")} onClick={() => setDrawerOpen(false)} aria-hidden="true" />

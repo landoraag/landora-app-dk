@@ -61,9 +61,50 @@ service cloud.firestore {
     }
 
     // Todo o resto do app. As coleções radar_* são do Radar de Prospecção e têm regras próprias abaixo.
+    // contentPosts e alertas_publicacao também têm regras próprias (fila do Instagram, logo abaixo).
     match /{collection}/{document=**} {
       allow read, write: if collection != "config" && collection != "wallets" && !collection.matches("radar_.*")
-        && !collection.matches("site_.*") && isMember();
+        && !collection.matches("site_.*") && collection != "contentPosts" && collection != "alertas_publicacao"
+        && isMember();
+    }
+
+    // ===================== Aba Conteúdos → fila de publicação do Instagram =====================
+    // Fila: pendente → aprovado (botão "Aprovar semana") → publicando → postado | erro.
+    // Documento sem "status" conta como "pendente" (posts antigos).
+    // O publicador (GitHub Actions / programa do Teshima) usa a conta de serviço (Admin SDK),
+    // que NÃO passa por estas regras: só ele grava "publicando", igMediaId, publicadoEm,
+    // tentativas e erroMsg, e cria os alertas.
+    function qStatus(data) {
+      return data.get("status", "pendente");
+    }
+    // O app pode deixar um post pendente, aprovado ou postado (o ✓ manual). "publicando" e
+    // "erro" só o publicador grava; o app pode manter o que já está lá ao editar outros campos.
+    function appStatusOk() {
+      return qStatus(request.resource.data) == qStatus(resource.data)
+        || (qStatus(request.resource.data) in ["pendente", "aprovado", "postado"]
+            && qStatus(resource.data) != "publicando");
+    }
+    function publisherFieldsUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(["igMediaId", "publicadoEm", "tentativas", "erroMsg"]);
+    }
+    match /contentPosts/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && qStatus(request.resource.data) == "pendente"
+        && !request.resource.data.keys().hasAny(["igMediaId", "publicadoEm", "tentativas", "erroMsg"]);
+      allow update: if isMember() && appStatusOk() && publisherFieldsUntouched();
+      // Não apaga um post no meio da publicação.
+      allow delete: if isMember() && qStatus(resource.data) != "publicando";
+    }
+
+    // Alertas do publicador (sino). O app só lê e marca como lido.
+    match /alertas_publicacao/{id} {
+      allow read: if isMember();
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lido", "lidoEm", "lidoPor"])
+        && request.resource.data.lido is bool;
+      allow create, delete: if false;
     }
 
     // ===================== Site da Landora (landora-page) → aba "Site" =====================
