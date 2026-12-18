@@ -1,0 +1,69 @@
+# Publicador do Instagram da Landora (@landora.ag).
+# A cada 15 min procura em contentPosts os posts "aprovado" (botão "Aprovar semana" do app) cujo
+# horário já passou, publica pela Instagram Graph API e avisa no app (sino) e no Telegram.
+#
+# Liga/desliga: as rodadas automáticas só rodam quando a variável do repositório
+# PUBLICADOR_ATIVO = true (Settings → Secrets and variables → Actions → Variables).
+# Assim nada sai sozinho antes do primeiro teste. Rodar à mão funciona sempre.
+#
+# Teste seguro: Actions → "Instagram · publicar posts aprovados" → Run workflow → deixe
+# "dry_run" marcado. Ele só confere as conexões e manda um aviso de teste; não publica nada.
+#
+# O repositório é público: os logs podem ser vistos por qualquer pessoa. O script só imprime
+# ids e contagens, e os segredos ficam mascarados pelo GitHub.
+name: Instagram · publicar posts aprovados
+
+on:
+  schedule:
+    # Minutos quebrados (não no :00) porque o GitHub atrasa mais as rodadas na virada da hora.
+    # O cron do GitHub é "melhor esforço": pode atrasar alguns minutos em horários de pico.
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Só testar (não publica nem altera posts)"
+        type: boolean
+        default: true
+
+# Nunca duas rodadas ao mesmo tempo (evita publicar o mesmo post duas vezes).
+concurrency:
+  group: publicar-instagram
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLICADOR_ATIVO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+
+      - run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Publicar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Rodada automática (schedule) publica de verdade; manual segue a caixinha "dry_run".
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+          # Opcionais (Settings → Variables): trocar host/versão da API sem mexer no código.
+          IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST }}
+          IG_API_VERSION: ${{ vars.IG_API_VERSION }}
+        run: node publicar-instagram.mjs

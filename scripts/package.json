@@ -1,0 +1,14 @@
+{
+  "name": "landora-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Scripts que rodam no GitHub Actions (publicador do Instagram).",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "publicar": "node publicar-instagram.mjs",
+    "publicar:teste": "DRY_RUN=true node publicar-instagram.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
