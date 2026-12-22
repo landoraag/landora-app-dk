@@ -5,6 +5,8 @@ import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
 import { uploadImage } from "../../lib/cloudinary";
 import { notify } from "../../lib/push";
+import { SEM_POST, formatMoney, funnelOf, moneyInput, parseMoney, syncFunnel } from "../../lib/leads";
+import { queueStatus, shortDate } from "../../lib/content";
 
 const STATUS = ["Novo", "Em contato", "Proposta", "Fechado", "Perdido"];
 const STATUS_CLASS = {
@@ -27,7 +29,16 @@ const EMPTY = {
   site: "",
   status: "Novo",
   notes: "",
+  originPostId: "",
+  originPostTitle: "",
+  qualified: "",
+  proposal: "",
+  closed: "",
+  value: "", // texto digitado; vira número ao salvar
 };
+
+const postName = (p) => p.title || (p.caption || "").split("\n")[0].slice(0, 50) || "Sem título";
+const simNao = (v) => (v === "sim" ? "Sim" : v === "nao" ? "Não" : "");
 
 const digits = (v) => (v || "").replace(/\D/g, "");
 
@@ -60,6 +71,8 @@ const siteLink = (v) => (v ? (v.startsWith("http") ? v : `https://${v}`) : null)
 export default function Leads() {
   const { user, profile } = useAuth();
   const { data: leads } = useCollection("leads", "createdAt", "desc");
+  const { data: posts } = useCollection("contentPosts", "scheduledAt", "desc");
+  const published = useMemo(() => posts.filter((p) => queueStatus(p) === "postado"), [posts]);
 
   const [search, setSearch] = useState("");
   const [industryFilter, setIndustryFilter] = useState("");
@@ -115,6 +128,8 @@ export default function Leads() {
       site: l.site || "",
       status: l.status || "Novo",
       notes: l.notes || "",
+      ...funnelOf(l),
+      value: moneyInput(l.value),
     });
     setImgs({ logo: l.logoUrl || "", photo: l.photoUrl || "" });
     setFiles({ logo: null, photo: null });
@@ -138,6 +153,8 @@ export default function Leads() {
 
   async function handleSave(e) {
     e.preventDefault();
+    const value = parseMoney(form.value);
+    if (Number.isNaN(value)) return setError("Valor inválido. Use só números, por exemplo 1.500,00.");
     setSaving(true);
     setError("");
     try {
@@ -145,7 +162,7 @@ export default function Leads() {
       let photoUrl = imgs.photo;
       if (files.logo) logoUrl = (await uploadImage(files.logo, "landora/leads")).url;
       if (files.photo) photoUrl = (await uploadImage(files.photo, "landora/leads")).url;
-      const payload = { ...form, logoUrl, photoUrl };
+      const payload = { ...form, value, logoUrl, photoUrl };
       if (editing) {
         await updateDoc(doc(db, "leads", editing.id), { ...payload, updatedAt: serverTimestamp() });
       } else {
@@ -179,9 +196,20 @@ export default function Leads() {
   }
 
   async function changeStatus(l, status) {
-    await updateDoc(doc(db, "leads", l.id), { status, updatedAt: serverTimestamp() });
-    setView({ ...l, status });
+    const next = syncFunnel({ status: l.status, ...funnelOf(l) }, "status", status);
+    await updateDoc(doc(db, "leads", l.id), { ...next, updatedAt: serverTimestamp() });
+    setView({ ...l, ...next });
   }
+
+  const setFunnel = (key) => (e) => setForm({ ...form, ...syncFunnel(form, key, e.target.value) });
+
+  function setOrigin(e) {
+    const id = e.target.value;
+    const post = posts.find((p) => p.id === id);
+    setForm({ ...form, originPostId: id, originPostTitle: post ? postName(post) : id === form.originPostId ? form.originPostTitle : "" });
+  }
+
+  const funnel = view ? funnelOf(view) : null;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
@@ -286,6 +314,13 @@ export default function Leads() {
               {view.site && (
                 <><dt>Site</dt><dd><a href={siteLink(view.site)} target="_blank" rel="noreferrer">{view.site}</a></dd></>
               )}
+              {funnel.originPostId && (
+                <><dt>Post de origem</dt><dd>{funnel.originPostId === SEM_POST ? "Não veio de um post" : funnel.originPostTitle || "Post removido"}</dd></>
+              )}
+              {funnel.qualified && (<><dt>Qualificado</dt><dd>{simNao(funnel.qualified)}</dd></>)}
+              {funnel.proposal && (<><dt>Proposta</dt><dd>{funnel.proposal === "sim" ? "Enviada" : "Não enviada"}</dd></>)}
+              {funnel.closed && (<><dt>Fechou</dt><dd>{simNao(funnel.closed)}</dd></>)}
+              {funnel.value !== null && (<><dt>Valor</dt><dd>{formatMoney(funnel.value)}</dd></>)}
               {view.notes && (<><dt>Observações</dt><dd className="lead-notes">{view.notes}</dd></>)}
             </dl>
 
@@ -403,8 +438,55 @@ export default function Leads() {
                 </label>
               </div>
               <label>
+                Post de origem
+                <select value={form.originPostId} onChange={setOrigin}>
+                  <option value="">Não informado</option>
+                  <option value={SEM_POST}>Não veio de um post</option>
+                  {form.originPostId && form.originPostId !== SEM_POST && !published.some((p) => p.id === form.originPostId) && (
+                    <option value={form.originPostId}>{form.originPostTitle || "Post removido"}</option>
+                  )}
+                  {published.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {shortDate(p.scheduledAt)} · {postName(p)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="two-col">
+                <label>
+                  Qualificado
+                  <select value={form.qualified} onChange={set("qualified")}>
+                    <option value="">Não avaliado</option>
+                    <option value="sim">Sim</option>
+                    <option value="nao">Não</option>
+                  </select>
+                </label>
+                <label>
+                  Proposta
+                  <select value={form.proposal} onChange={setFunnel("proposal")}>
+                    <option value="">Não informado</option>
+                    <option value="sim">Enviada</option>
+                    <option value="nao">Não enviada</option>
+                  </select>
+                </label>
+              </div>
+              <div className="two-col">
+                <label>
+                  Fechou
+                  <select value={form.closed} onChange={setFunnel("closed")}>
+                    <option value="">Em aberto</option>
+                    <option value="sim">Sim</option>
+                    <option value="nao">Não (perdido)</option>
+                  </select>
+                </label>
+                <label>
+                  Valor (R$)
+                  <input value={form.value} onChange={set("value")} placeholder="1.500,00" inputMode="decimal" />
+                </label>
+              </div>
+              <label>
                 Status
-                <select value={form.status} onChange={set("status")}>
+                <select value={form.status} onChange={setFunnel("status")}>
                   {STATUS.map((s) => (
                     <option key={s} value={s}>
                       {s}

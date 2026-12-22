@@ -1,11 +1,14 @@
 # Coletor de métricas do @landora.ag (D+1, D+7, D+30 e retrato diário da conta). Só leitura na Meta.
-# ETAPA 1: só roda à mão e em modo teste. Não há agendamento.
-# Para gravar no Firestore são necessárias DUAS chaves: "gravar" marcado nesta tela E a variável
-# METRICAS_ATIVO = true (Settings → Secrets and variables → Actions → Variables).
+# Roda sozinho 2x por dia. Gravar exige METRICAS_ATIVO = true (Settings → Secrets and variables →
+# Actions → Variables); para pausar a gravação, troque para false. À mão, o padrão é só testar.
+# O agendador do GitHub atrasa horas, mas as janelas de coleta são de 2 a 5 dias, então não tem problema.
 # Repositório público: o log mostra quais métricas responderam, nunca os valores.
 name: Instagram · coletar métricas
 
 on:
+  schedule:
+    - cron: "40 12 * * *" # 09:40 em Brasília
+    - cron: "40 1 * * *" # 22:40 em Brasília
   workflow_dispatch:
     inputs:
       gravar:
@@ -45,6 +48,6 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_API_VERSION: ${{ vars.IG_API_VERSION }}
-          GRAVAR: ${{ inputs.gravar }}
+          GRAVAR: ${{ github.event_name == 'schedule' || inputs.gravar }}
           METRICAS_ATIVO: ${{ vars.METRICAS_ATIVO }}
         run: node coletar-metricas.mjs
