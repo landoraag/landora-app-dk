@@ -2,9 +2,12 @@
 # A cada 15 min procura em contentPosts os posts "aprovado" (botão "Aprovar semana" do app) cujo
 # horário já passou, publica pela Instagram Graph API e avisa no app (sino) e no Telegram.
 #
-# Liga/desliga: as rodadas automáticas só rodam quando a variável do repositório
-# PUBLICADOR_ATIVO = true (Settings → Secrets and variables → Actions → Variables).
-# Assim nada sai sozinho antes do primeiro teste. Rodar à mão funciona sempre.
+# Liga/desliga: roda por padrão. Para pausar, crie a variável do repositório
+# PUBLICADOR_ATIVO = false (Settings → Secrets and variables → Actions → Variables).
+# Para voltar, apague a variável ou troque para true.
+#
+# Disparo: o agendador do GitHub abaixo é só reserva (ele atrasa horas). O disparo pontual vem
+# do cron-job.org chamando o workflow_dispatch a cada 15 min, das 8h às 22h (America/Sao_Paulo).
 #
 # Teste seguro: Actions → "Instagram · publicar posts aprovados" → Run workflow → deixe
 # "dry_run" marcado. Ele só confere as conexões e manda um aviso de teste; não publica nada.
@@ -16,8 +19,8 @@ name: Instagram · publicar posts aprovados
 on:
   schedule:
     # Minutos quebrados (não no :00) porque o GitHub atrasa mais as rodadas na virada da hora.
-    # O cron do GitHub é "melhor esforço": pode atrasar alguns minutos em horários de pico.
-    - cron: "4,19,34,49 * * * *"
+    # Reserva de hora em hora: o cron do GitHub é "melhor esforço" e às vezes atrasa horas.
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -39,7 +42,10 @@ permissions:
 
 jobs:
   publicar:
-    if: github.event_name == 'workflow_dispatch' || vars.PUBLICADOR_ATIVO == 'true'
+    # Roda por padrão. Pausa: criar a variável PUBLICADOR_ATIVO = false (Settings → Secrets and
+    # variables → Actions → Variables). Pausado, só o teste manual (dry_run) roda; nada publica,
+    # nem pelo disparador externo (cron-job.org).
+    if: vars.PUBLICADOR_ATIVO != 'false' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

@@ -75,17 +75,26 @@ export function hasValidMedia(post) {
   return media.length > 0 && media.every((m) => typeof m?.url === "string" && /^https:\/\/\S+$/.test(m.url));
 }
 
-// Posts pendentes dos próximos 7 dias (a partir de agora), do mais cedo para o mais tarde.
+// Posts pendentes de hoje (inclusive os que já passaram do horário) até 7 dias à frente,
+// do mais cedo para o mais tarde. Aprovar um atrasado faz ele sair na próxima rodada do publicador.
 export function weekPending(posts, now = new Date(), days = 7) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const end = new Date(now.getTime() + days * 86400000);
   return posts
-    .filter((p) => queueStatus(p) === "pendente")
+    .filter((p) => queueStatus(p) === "pendente" && !p.posted)
     .filter((p) => {
       const d = toDate(p.scheduledAt);
-      return d && d >= now && d <= end;
+      return d && d >= start && d <= end;
     })
     .sort((a, b) => String(a.scheduledAt).localeCompare(String(b.scheduledAt)));
 }
+
+// Minutos que o post já passou do horário (negativo = ainda vai acontecer).
+export function minutesLate(post, now = new Date()) {
+  const d = toDate(post?.scheduledAt);
+  return d ? Math.round((now - d) / 60000) : null;
+}
+export const LATE_MIN = 20;
 
 function localISO(d) {
   const tz = d.getTimezoneOffset() * 60000;

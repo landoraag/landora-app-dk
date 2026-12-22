@@ -110,7 +110,13 @@ function tituloDe(post) {
 }
 
 // ------------------------------------------------------------------ Instagram Graph API
-class IgError extends Error {}
+class IgError extends Error {
+  constructor(msg, detalhe = null) {
+    super(msg);
+    this.detalhe = detalhe; // resposta de erro da Meta + cabeçalhos úteis, já sem token
+  }
+}
+const HEADERS_UTEIS = ["x-fb-trace-id", "x-fb-rev", "x-fb-request-id", "x-fb-debug", "www-authenticate", "x-app-usage", "x-business-use-case-usage", "x-ad-account-usage"];
 
 async function graph(method, path, params = {}) {
   const url = new URL(`${GRAPH}/${path}`);
@@ -140,7 +146,10 @@ async function graph(method, path, params = {}) {
   if (!res.ok || data.error) {
     const e = data.error || {};
     const msg = e.error_user_msg || e.message || `HTTP ${res.status}`;
-    throw new IgError(redact(`Instagram: ${msg}${e.code ? ` (código ${e.code}${e.error_subcode ? "/" + e.error_subcode : ""})` : ""}`));
+    const headers = {};
+    for (const h of HEADERS_UTEIS) if (res.headers.get(h)) headers[h] = res.headers.get(h);
+    const detalhe = JSON.parse(redact(JSON.stringify({ endpoint: `${method} ${path.replace(IG_USER_ID, "{ig-user-id}").replace(/^\d{6,}$/, "{id}")}`, http: res.status, error: e, headers })));
+    throw new IgError(redact(`Instagram: ${msg}${e.code ? ` (código ${e.code}${e.error_subcode ? "/" + e.error_subcode : ""})` : ""}`), detalhe);
   }
   return data;
 }
@@ -296,6 +305,7 @@ async function processar(db, post) {
       await ref.update({
         status: "erro",
         erroMsg: motivo,
+        erroDetalhe: e instanceof IgError && e.detalhe ? e.detalhe : FieldValue.delete(),
         publicandoDesde: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -318,10 +328,70 @@ async function avisarTravados(db) {
     if (!desde || desde > limite || d.get("alertaTravado")) continue;
     const post = { id: d.id, ...d.data() };
     log(`! ${d.id}: preso em "publicando".`);
-    if (!DRY_RUN) await d.ref.update({ alertaTravado: true });
+    if (DRY_RUN) continue;
+    await d.ref.update({ alertaTravado: true });
     const msg = `Ficou em "publicando" por mais de ${TRAVADO_MIN} min e não vai ser republicado sozinho (para não duplicar). Confira no perfil e, no console do Firebase (contentPosts/${d.id}), mude status para "postado" se saiu ou "aprovado" para tentar de novo.`;
     await alerta(db, "aviso", msg, post);
     await telegram(`⚠️ ${tituloDe(post)}: ${msg}`);
+  }
+}
+
+// ------------------------------------------------------------------ atraso (nada fica em silêncio)
+const ATRASO_MIN = 20;
+function minutosDesde(chave, agoraChave) {
+  // as duas chaves estão no horário de Brasília: a diferença em minutos não depende do fuso
+  return Math.round((Date.parse(agoraChave + ":00Z") - Date.parse(chave + ":00Z")) / 60000);
+}
+// Aprovado que já passou do horário há mais de 20 min: o publicador não rodou a tempo. Avisa uma vez.
+async function avisarAtrasados(db, aprovados, agora) {
+  for (const p of aprovados) {
+    const min = minutosDesde(scheduledKey(p.scheduledAt), agora);
+    if (min <= ATRASO_MIN || p.alertaAtraso === scheduledKey(p.scheduledAt)) continue;
+    log(`! ${p.id}: aprovado com ${min} min de atraso.`);
+    if (DRY_RUN) continue; // no modo teste só mostra no log
+    await db.collection("contentPosts").doc(p.id).update({ alertaAtraso: scheduledKey(p.scheduledAt) });
+    const msg = `Estava marcado para ${scheduledKey(p.scheduledAt).slice(11)} e o publicador só rodou agora (${min} min depois). Publicando em seguida.`;
+    await alerta(db, "aviso", msg, p);
+    await telegram(`⏰ ${tituloDe(p)}: ${msg}`);
+  }
+}
+// Post de hoje que passou do horário sem ser aprovado: não vai sair. Avisa uma vez.
+async function avisarNaoAprovados(db, agora) {
+  const inicio = agora.slice(0, 10) + "T00:00";
+  const snap = await db.collection("contentPosts").where("scheduledAt", ">=", inicio).where("scheduledAt", "<=", agora).get();
+  for (const d of snap.docs) {
+    const p = { id: d.id, ...d.data() };
+    const st = p.status || (p.posted ? "postado" : "pendente");
+    if (st !== "pendente" || p.posted || p.alertaNaoAprovado === scheduledKey(p.scheduledAt)) continue;
+    const min = minutosDesde(scheduledKey(p.scheduledAt), agora);
+    if (min <= ATRASO_MIN) continue;
+    log(`! ${p.id}: pendente e passou do horário.`);
+    if (DRY_RUN) continue;
+    await d.ref.update({ alertaNaoAprovado: scheduledKey(p.scheduledAt) });
+    const msg = `Passou do horário (${scheduledKey(p.scheduledAt).slice(11)}) e não foi aprovado, então não vai ser publicado. Para sair agora: abra "Aprovar semana" no app e aprove.`;
+    await alerta(db, "aviso", msg, p);
+    await telegram(`⚠️ ${tituloDe(p)}: ${msg}`);
+  }
+}
+
+// ------------------------------------------------------------------ diagnóstico (só no modo teste)
+// Só leitura. Mostra no log o que a Meta responde sobre a conta, sem token (o repositório é público).
+async function diagnosticoInstagram() {
+  const out = (rotulo, obj) => log(`  [diag] ${rotulo}: ${redact(JSON.stringify(obj))}`);
+  log(`  [diag] host: ${IG_HOST} ${IG_VERSION} · login: ${IG_TOKEN.startsWith("EAA") ? "Facebook (token EAA…)" : "Instagram (token IGAA…)"}`);
+  const tenta = async (rotulo, path, params) => {
+    try {
+      out(rotulo, await graph("GET", path, params));
+    } catch (e) {
+      out(rotulo + " (ERRO)", e.detalhe || { message: e.message });
+    }
+  };
+  await tenta("conta", IG_USER_ID, { fields: "id,username,name,media_count,followers_count" });
+  await tenta("mídias (últimas 5)", `${IG_USER_ID}/media`, { fields: "id,timestamp,media_type,media_product_type", limit: "5" });
+  await tenta("cota de publicação", `${IG_USER_ID}/content_publishing_limit`, { fields: "quota_usage,config" });
+  if (IG_TOKEN.startsWith("EAA")) {
+    // Login pelo Facebook: o Instagram chega por uma Página. Mostra qual e se ela está publicada.
+    await tenta("páginas do token", "me/accounts", { fields: "id,name,is_published,instagram_business_account{id,username}", limit: "25" });
   }
 }
 
@@ -332,57 +402,41 @@ async function main() {
   log(`Publicador do Instagram · ${DRY_RUN ? "TESTE (dry run)" : "execução real"} · agora em ${TZ}: ${agora}`);
 
   const snap = await db.collection("contentPosts").where("status", "==", "aprovado").get();
-  const vencidos = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
+  const aprovados = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const vencidos = aprovados
     .filter((p) => {
       const k = scheduledKey(p.scheduledAt);
       return k && k <= agora;
     })
     .sort((a, b) => scheduledKey(a.scheduledAt).localeCompare(scheduledKey(b.scheduledAt)));
   log(`Aprovados: ${snap.size} · com horário vencido: ${vencidos.length}`);
-  if (DRY_RUN) {
-    // diagnóstico: posts das últimas 48 h que não estão aprovados (só id, data e status)
-    const ontem = new Date(Date.now() - 48 * 3600e3);
-    const inicio = scheduledKey(ontem);
-    const rec = await db.collection("contentPosts").where("scheduledAt", ">=", inicio).where("scheduledAt", "<=", agora).get();
-    for (const d of rec.docs) log(`  ~ ${d.id}: ${d.get("scheduledAt")} status=${d.get("status") ?? "(sem)"} posted=${d.get("posted") === true} fmt=${d.get("format")} media=${(d.get("media") || []).map((m) => m.type + ":" + String(m.url || "").split(".").pop().slice(0, 5)).join(",")} erro=${d.get("erroMsg") || "-"}`);
-  }
-  for (const d of snap.docs) {
-    const v = d.get("scheduledAt");
-    log(`  · ${d.id}: scheduledAt=${typeof v === "string" ? JSON.stringify(v) : (v?.constructor?.name || typeof v)} → ${scheduledKey(v) || "(vazio)"}`);
-  }
+
+  await avisarTravados(db);
+  await avisarAtrasados(db, vencidos, agora);
+  await avisarNaoAprovados(db, agora);
 
   if (DRY_RUN) {
+    for (const p of aprovados) log(`  · ${p.id}: ${scheduledKey(p.scheduledAt) || "(sem data)"}`);
     const partes = [`Teste do publicador OK: Firestore conectado (${snap.size} aprovados, ${vencidos.length} prontos para sair agora).`];
     if (IG_TOKEN && IG_USER_ID) {
       try {
         const conta = await graph("GET", IG_USER_ID, { fields: "username" });
         partes.push(`Instagram conectado como @${conta.username || "?"}.`);
-        try {
-          const ult = await graph("GET", `${IG_USER_ID}/media`, { fields: "timestamp,media_product_type", limit: "6" });
-          for (const m of ult.data || []) log(`  ig: ${m.timestamp} ${m.media_product_type}`);
-          const q = await graph("GET", `${IG_USER_ID}/content_publishing_limit`, { fields: "quota_usage,config" });
-          log(`  cota: ${JSON.stringify(q.data?.[0] || q)}`);
-        } catch (e) {
-          log(`  diag ig: ${redact(e.message)}`);
-        }
-        log(`  host: ${IG_HOST} ${IG_VERSION} token=${IG_TOKEN.slice(0, 3) === "EAA" ? "facebook-login" : "instagram-login"}`);
       } catch (e) {
         partes.push(`Instagram NÃO respondeu: ${redact(e.message)}`);
       }
+      await diagnosticoInstagram();
     } else partes.push("IG_ACCESS_TOKEN ou IG_USER_ID não configurado.");
     partes.push("Nenhum post foi alterado ou publicado.");
     const msg = partes.join(" ");
     log("Resultado do teste registrado no app e no Telegram.");
     await alerta(db, "aviso", msg);
     await telegram(`🧪 ${msg}`);
-    await avisarTravados(db);
     return;
   }
 
   if (!IG_TOKEN || !IG_USER_ID) throw new Error("IG_ACCESS_TOKEN ou IG_USER_ID não está configurado.");
 
-  await avisarTravados(db);
   if (POST_ID) {
     // Aprova e publica só esse post, mesmo fora do horário (pendente, aprovado ou com erro).
     const ref = db.collection("contentPosts").doc(POST_ID);

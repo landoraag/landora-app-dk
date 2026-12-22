@@ -3316,3 +3316,9 @@ html.has-pseudo-fs .telao-stage.is-fs { position: fixed; inset: 0; z-index: 1000
 @media (prefers-reduced-motion: reduce) {
   .alerts-panel, .alerts-bell.has-unread svg, .ig-q-publicando .ig-q-dot, .ig-qbar { animation: none; }
 }
+
+/* ---------- Conteúdos: post atrasado na fila ---------- */
+.ig-qbar-late { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.35); }
+.ig-qbar-late b { color: #fbbf24 !important; }
+.ig-qbar-late .ig-qbar-txt span { color: #fde68a; }
+.ig-approve-late { flex-shrink: 0; font-size: 0.66rem; font-weight: 700; color: #fbbf24; background: rgba(245,158,11,0.15); padding: 2px 7px; border-radius: 999px; }

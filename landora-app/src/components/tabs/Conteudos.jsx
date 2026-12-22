@@ -45,6 +45,8 @@ import {
   canUnapprove,
   hasValidMedia,
   weekPending,
+  minutesLate,
+  LATE_MIN,
   relativeTime,
   shortDate,
   sortForGrid,
@@ -690,7 +692,7 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
             onClick={() =>
               run(async () => {
                 // eslint-disable-next-line no-unused-vars
-                const { id, likes, comments, createdAt, updatedAt, status, aprovadoEm, aprovadoPor, publicadoEm, igMediaId, erroMsg, tentativas, ...rest } = post;
+                const { id, likes, comments, createdAt, updatedAt, status, aprovadoEm, aprovadoPor, publicadoEm, igMediaId, igPermalink, erroMsg, erroDetalhe, tentativas, publicandoDesde, alertaTravado, alertaAtraso, alertaNaoAprovado, ...rest } = post;
                 await addDoc(collection(db, "contentPosts"), { ...rest, status: "pendente", posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
                 onToast?.("Post duplicado", "post");
               })
@@ -872,7 +874,19 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
 function QueueBar({ post, onToast }) {
   const s = queueStatus(post);
   const [busy, setBusy] = useState(false);
-  if (s === "pendente") return null;
+  const late = minutesLate(post);
+  const atrasado = late !== null && late > LATE_MIN;
+  if (s === "pendente") {
+    if (!atrasado || post.posted) return null;
+    return (
+      <div className="ig-qbar ig-qbar-late">
+        <div className="ig-qbar-txt">
+          <b>Não aprovado</b>
+          <span>Passou do horário e não vai ser publicado sozinho. Para sair agora, aprove em "Aprovar semana".</span>
+        </div>
+      </div>
+    );
+  }
   async function back() {
     setBusy(true);
     try {
@@ -886,10 +900,15 @@ function QueueBar({ post, onToast }) {
   }
   const when = post.publicadoEm?.toDate ? post.publicadoEm.toDate() : null;
   return (
-    <div className={"ig-qbar ig-qbar-" + s}>
+    <div className={"ig-qbar ig-qbar-" + s + (s === "aprovado" && atrasado ? " ig-qbar-late" : "")}>
       <div className="ig-qbar-txt">
         <b>{QUEUE_STATES[s].label}</b>
-        {s === "aprovado" && <span>Vai ser publicado em {longDate(post.scheduledAt)}.</span>}
+        {s === "aprovado" && !atrasado && <span>Vai ser publicado em {longDate(post.scheduledAt)}.</span>}
+        {s === "aprovado" && atrasado && (
+          <span>
+            O publicador ainda não rodou: era para ter saído em {longDate(post.scheduledAt)} ({late >= 60 ? `${Math.floor(late / 60)} h ${late % 60} min` : `${late} min`} de atraso). Ele sai na próxima rodada; se continuar assim, avise quem cuida do publicador.
+          </span>
+        )}
         {s === "publicando" && <span>Enviando para o Instagram…</span>}
         {s === "postado" && (
           <span>
@@ -1754,13 +1773,13 @@ function ApproveWeekModal({ posts, onClose, onDone }) {
           {list.length === 0 ? (
             <div className="ig-approve-empty">
               <I name="check" size={30} />
-              <p>Nenhum post pendente nos próximos 7 dias.</p>
+              <p>Nenhum post pendente de hoje aos próximos 7 dias.</p>
               <p className="muted">Os posts aprovados ou já postados não aparecem aqui.</p>
             </div>
           ) : (
             <>
               <p className="ig-import-sum">
-                <b>{list.length}</b> {list.length === 1 ? "post pendente" : "posts pendentes"} nos próximos 7 dias
+                <b>{list.length}</b> {list.length === 1 ? "post pendente" : "posts pendentes"} de hoje aos próximos 7 dias
                 {chosen.length !== list.length && <span className="muted"> · {chosen.length} {chosen.length === 1 ? "marcado" : "marcados"}</span>}
               </p>
               {blocked.length > 0 && (
@@ -1781,6 +1800,7 @@ function ApproveWeekModal({ posts, onClose, onDone }) {
                       <span className="ig-import-date">{shortDate(p.scheduledAt)}</span>
                       <span className={"ig-import-fmt " + fmt}>{FORMATS.find((f) => f.key === fmt)?.label}</span>
                       <span className="ig-import-title">{p.title || (p.caption || "").split("\n")[0] || "Sem título"}</span>
+                      {minutesLate(p) > 0 && <span className="ig-approve-late" title="Já passou do horário: sai na próxima rodada do publicador">Atrasado</span>}
                       {ok ? (
                         <span className="ig-import-media">
                           <I name={(p.media || []).some((m) => m.type === "video") ? "play" : "image"} size={11} /> {(p.media || []).length}
@@ -1794,7 +1814,7 @@ function ApproveWeekModal({ posts, onClose, onDone }) {
               </div>
               {error && <p className="auth-error">{error}</p>}
               <p className="muted ig-import-hint">
-                Aprovados entram na fila e são publicados no horário marcado. Até começar a publicação, dá para voltar qualquer um para pendente (abra o post).
+                Aprovados entram na fila e são publicados no horário marcado. Os marcados como "Atrasado" saem na próxima rodada do publicador. Até começar a publicação, dá para voltar qualquer um para pendente (abra o post).
               </p>
             </>
           )}
