@@ -294,13 +294,14 @@ async function processar(db, post) {
       publicandoDesde: FieldValue.delete(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    log(`✓ ${post.id}: publicado.`);
+    log(`✓ ${post.id}: publicado · igMediaId=${igMediaId}${permalink ? " · " + permalink : ""}`);
     await alerta(db, "sucesso", "Publicado no Instagram.", travado);
     await telegram(`✅ Publicado no Instagram: ${tituloDe(travado)}${permalink ? "\n" + permalink : ""}`);
     return "postado";
   } catch (e) {
     const motivo = redact(e instanceof IgError ? e.message : `Erro inesperado: ${e.message || e}`).slice(0, 480);
     log(`✗ ${post.id}: falhou.`);
+    if (e instanceof IgError && e.detalhe) log(`  erroDetalhe: ${redact(JSON.stringify(e.detalhe))}`);
     try {
       await ref.update({
         status: "erro",
