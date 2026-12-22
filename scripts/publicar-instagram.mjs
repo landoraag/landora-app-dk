@@ -327,6 +327,10 @@ async function main() {
     })
     .sort((a, b) => scheduledKey(a.scheduledAt).localeCompare(scheduledKey(b.scheduledAt)));
   log(`Aprovados: ${snap.size} · com horário vencido: ${vencidos.length}`);
+  for (const d of snap.docs) {
+    const v = d.get("scheduledAt");
+    log(`  · ${d.id}: scheduledAt=${typeof v === "string" ? JSON.stringify(v) : (v?.constructor?.name || typeof v)} → ${scheduledKey(v) || "(vazio)"}`);
+  }
 
   if (DRY_RUN) {
     const partes = [`Teste do publicador OK: Firestore conectado (${snap.size} aprovados, ${vencidos.length} prontos para sair agora).`];
