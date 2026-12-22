@@ -24,6 +24,10 @@ on:
         description: "Só testar (não publica nem altera posts)"
         type: boolean
         default: true
+      post_id:
+        description: "Publicar agora só este post (id do documento em contentPosts). Deixe vazio para o normal."
+        type: string
+        default: ""
 
 # Nunca duas rodadas ao mesmo tempo (evita publicar o mesmo post duas vezes).
 concurrency:
@@ -62,6 +66,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # Rodada automática (schedule) publica de verdade; manual segue a caixinha "dry_run".
+          POST_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.post_id || '' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
           # Opcionais (Settings → Variables): trocar host/versão da API sem mexer no código.
           IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST }}

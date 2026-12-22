@@ -29,6 +29,8 @@ const IG_TOKEN = (process.env.IG_ACCESS_TOKEN || "").trim();
 const IG_USER_ID = (process.env.IG_USER_ID || "").trim();
 const TG_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const TG_CHAT = (process.env.TELEGRAM_CHAT_ID || "").trim();
+// Publicar agora um post específico (input "post_id" do workflow, rodado à mão por quem pode publicar).
+const POST_ID = (process.env.POST_ID || "").trim();
 // Token do Instagram Login (IGAA…) usa graph.instagram.com; token do Facebook Login (EAA…) usa graph.facebook.com.
 const IG_HOST = (process.env.IG_GRAPH_HOST || (IG_TOKEN.startsWith("EAA") ? "graph.facebook.com" : "graph.instagram.com")).trim();
 // Conferir a versão atual em developers.facebook.com/docs/graph-api/changelog; dá para trocar pelo secret/variável IG_API_VERSION.
@@ -361,6 +363,23 @@ async function main() {
   if (!IG_TOKEN || !IG_USER_ID) throw new Error("IG_ACCESS_TOKEN ou IG_USER_ID não está configurado.");
 
   await avisarTravados(db);
+  if (POST_ID) {
+    // Aprova e publica só esse post, mesmo fora do horário (pendente, aprovado ou com erro).
+    const ref = db.collection("contentPosts").doc(POST_ID);
+    const ok = await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists) return "não existe";
+      const st = s.get("status") || "pendente";
+      if (!["pendente", "aprovado", "erro"].includes(st)) return `está em "${st}"`;
+      tx.update(ref, { status: "aprovado", aprovadoEm: FieldValue.serverTimestamp(), aprovadoPor: "publicação manual (GitHub)", updatedAt: FieldValue.serverTimestamp() });
+      return "ok";
+    });
+    if (ok !== "ok") throw new Error(`Post ${POST_ID} ${ok}; nada publicado.`);
+    log(`Publicação manual do post ${POST_ID}.`);
+    const r = await processar(db, { id: POST_ID });
+    log(`Fim: ${r}.`);
+    return;
+  }
   const fila = vencidos.slice(0, MAX_POR_RODADA);
   if (vencidos.length > fila.length) log(`Limite por rodada: ${fila.length} agora, o resto na próxima.`);
   const r = { postado: 0, erro: 0, pulado: 0 };
