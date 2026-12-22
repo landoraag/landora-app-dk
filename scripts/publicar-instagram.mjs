@@ -334,7 +334,7 @@ async function main() {
     const ontem = new Date(Date.now() - 48 * 3600e3);
     const inicio = scheduledKey(ontem);
     const rec = await db.collection("contentPosts").where("scheduledAt", ">=", inicio).where("scheduledAt", "<=", agora).get();
-    for (const d of rec.docs) log(`  ~ ${d.id}: ${d.get("scheduledAt")} status=${d.get("status") ?? "(sem)"} posted=${d.get("posted") === true}`);
+    for (const d of rec.docs) log(`  ~ ${d.id}: ${d.get("scheduledAt")} status=${d.get("status") ?? "(sem)"} posted=${d.get("posted") === true} fmt=${d.get("format")} media=${(d.get("media") || []).map((m) => m.type + ":" + String(m.url || "").split(".").pop().slice(0, 5)).join(",")} erro=${d.get("erroMsg") || "-"}`);
   }
   for (const d of snap.docs) {
     const v = d.get("scheduledAt");
