@@ -391,7 +391,12 @@ async function diagnosticoInstagram() {
   await tenta("cota de publicação", `${IG_USER_ID}/content_publishing_limit`, { fields: "quota_usage,config" });
   if (IG_TOKEN.startsWith("EAA")) {
     // Login pelo Facebook: o Instagram chega por uma Página. Mostra qual e se ela está publicada.
-    await tenta("páginas do token", "me/accounts", { fields: "id,name,is_published,instagram_business_account{id,username}", limit: "25" });
+    await tenta("páginas do token", "me/accounts", { fields: "id,name,is_published,instagram_business_account{id,username},connected_instagram_account{id,username}", limit: "25" });
+    const pagina = (process.env.FB_PAGE_ID || "1469233526280597").trim();
+    await tenta(`página ${pagina}`, pagina, { fields: "id,name,instagram_business_account,connected_instagram_account" });
+    await tenta("permissões (me/permissions)", "me/permissions", {});
+    // debug_token devolve tipo, app, validade e escopos do token (nunca o token em si)
+    await tenta("debug_token", "debug_token", { input_token: IG_TOKEN });
   }
 }
 
