@@ -327,6 +327,13 @@ async function main() {
     })
     .sort((a, b) => scheduledKey(a.scheduledAt).localeCompare(scheduledKey(b.scheduledAt)));
   log(`Aprovados: ${snap.size} · com horário vencido: ${vencidos.length}`);
+  if (DRY_RUN) {
+    // diagnóstico: posts das últimas 48 h que não estão aprovados (só id, data e status)
+    const ontem = new Date(Date.now() - 48 * 3600e3);
+    const inicio = scheduledKey(ontem);
+    const rec = await db.collection("contentPosts").where("scheduledAt", ">=", inicio).where("scheduledAt", "<=", agora).get();
+    for (const d of rec.docs) log(`  ~ ${d.id}: ${d.get("scheduledAt")} status=${d.get("status") ?? "(sem)"} posted=${d.get("posted") === true}`);
+  }
   for (const d of snap.docs) {
     const v = d.get("scheduledAt");
     log(`  · ${d.id}: scheduledAt=${typeof v === "string" ? JSON.stringify(v) : (v?.constructor?.name || typeof v)} → ${scheduledKey(v) || "(vazio)"}`);
