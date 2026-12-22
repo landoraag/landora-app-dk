@@ -54,6 +54,9 @@ import {
   videoThumb,
 } from "../../lib/content";
 
+import { fromInstagram, onTikTok, videoOf } from "../../lib/tiktok";
+import Tiktok from "./Tiktok";
+
 const FOLDER = "landora/conteudos";
 
 // ---------------------------------------------------------------- ícones (traço, estilo Instagram)
@@ -628,7 +631,7 @@ function CommentBox({ post, inputRef }) {
   );
 }
 
-function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
+function PostMenu({ post, neighbors, onEdit, onDelete, onToast, onOpenTikTok, pinnedCount }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -658,6 +661,26 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
           <button type="button" onClick={() => (setOpen(false), onEdit())}>
             Editar
           </button>
+          {onTikTok(post) ? (
+            <button type="button" onClick={() => (setOpen(false), onOpenTikTok?.(post.id))}>
+              Ver no TikTok
+            </button>
+          ) : (
+            videoOf(post) && (
+              <button
+                type="button"
+                onClick={() =>
+                  run(async () => {
+                    // Mesmo documento e mesmo vídeo; o status e a data do Instagram não mudam.
+                    await updateDoc(doc(db, "contentPosts", post.id), { plataformas: ["instagram", "tiktok"], tiktok: fromInstagram(post), updatedAt: serverTimestamp() });
+                    onOpenTikTok?.(post.id);
+                  })
+                }
+              >
+                Enviar para o TikTok
+              </button>
+            )
+          )}
           {canUnapprove(post) && (
             <button type="button" onClick={() => run(() => unapprove(post).then(() => onToast?.("Voltou para pendente")))}>
               Voltar para pendente
@@ -692,7 +715,7 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
             onClick={() =>
               run(async () => {
                 // eslint-disable-next-line no-unused-vars
-                const { id, likes, comments, createdAt, updatedAt, status, aprovadoEm, aprovadoPor, publicadoEm, igMediaId, igPermalink, erroMsg, erroDetalhe, tentativas, publicandoDesde, alertaTravado, alertaAtraso, alertaNaoAprovado, ...rest } = post;
+                const { id, likes, comments, createdAt, updatedAt, status, aprovadoEm, aprovadoPor, publicadoEm, igMediaId, igPermalink, erroMsg, erroDetalhe, tentativas, publicandoDesde, alertaTravado, alertaAtraso, alertaNaoAprovado, tiktok, plataformas, ...rest } = post;
                 await addDoc(collection(db, "contentPosts"), { ...rest, status: "pendente", posted: false, pinned: false, likes: [], comments: [], createdAt: serverTimestamp() });
                 onToast?.("Post duplicado", "post");
               })
@@ -705,7 +728,7 @@ function PostMenu({ post, neighbors, onEdit, onDelete, onToast, pinnedCount }) {
             className="danger"
             onClick={() =>
               run(async () => {
-                if (!confirm("Excluir este post do planejamento?")) return;
+                if (!confirm(onTikTok(post) ? "Tirar este post do Instagram? Ele continua no TikTok." : "Excluir este post do planejamento?")) return;
                 await onDelete(post);
               })
             }
@@ -741,7 +764,7 @@ function PostHeader({ post, brand, children }) {
 }
 
 // ---------------------------------------------------------------- post aberto (modal)
-function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen, onEdit, onDelete, onToast, pinnedCount }) {
+function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen, onEdit, onDelete, onToast, onOpenTikTok, pinnedCount }) {
   const { user } = useAuth();
   const [closing, setClosing] = useState(false);
   const onClose = useCallback(() => {
@@ -825,6 +848,7 @@ function PostViewer({ post, list, brand, usersById, onClose: onCloseNow, onOpen,
                 await onDelete(p);
               }}
               onToast={onToast}
+              onOpenTikTok={onOpenTikTok}
               pinnedCount={pinnedCount}
             />
           </PostHeader>
@@ -2057,7 +2081,44 @@ const FILTERS = [
 ];
 const VIEW_KEY = "landora:conteudos-view";
 
+// Conteúdos = Instagram | TikTok. A rede escolhida fica lembrada neste aparelho.
+const NETWORK_KEY = "landora:conteudos-rede";
 export default function Conteudos() {
+  const [network, setNetwork] = useState(() => {
+    try {
+      return localStorage.getItem(NETWORK_KEY) === "tiktok" ? "tiktok" : "instagram";
+    } catch {
+      return "instagram";
+    }
+  });
+  const [openTk, setOpenTk] = useState(null); // vídeo para abrir ao entrar no TikTok
+  function go(n, id = null) {
+    setOpenTk(id);
+    setNetwork(n);
+    try {
+      localStorage.setItem(NETWORK_KEY, n);
+    } catch {
+      /* sem armazenamento: tudo bem */
+    }
+  }
+  return (
+    <>
+      <div className="tk-network" role="tablist" aria-label="Rede social">
+        {[
+          ["instagram", "Instagram"],
+          ["tiktok", "TikTok"],
+        ].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={network === k} className={network === k ? "on" : ""} onClick={() => go(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {network === "tiktok" ? <Tiktok initialOpen={openTk} /> : <Instagram onOpenTikTok={(id) => go("tiktok", id)} />}
+    </>
+  );
+}
+
+function Instagram({ onOpenTikTok }) {
   const { data: posts, loading } = useCollection("contentPosts", "scheduledAt", "desc");
   const { data: settings } = useCollection("settings");
   const { data: users } = useCollection("users", "createdAt", "asc");
@@ -2123,8 +2184,15 @@ export default function Conteudos() {
       setExiting((s) => new Set(s).add(p.id));
       await new Promise((r) => setTimeout(r, 420));
       try {
-        await deleteDoc(doc(db, "contentPosts", p.id));
-        showToast("Post excluído", "delete");
+        if (onTikTok(p)) {
+          // Compartilhado: sai do Instagram (sem status e sem data o publicador não enxerga) e fica no TikTok.
+          const ig = ["scheduledAt", "status", "posted", "pinned", "aprovadoEm", "aprovadoPor"];
+          await updateDoc(doc(db, "contentPosts", p.id), { ...Object.fromEntries(ig.map((k) => [k, deleteField()])), plataformas: ["tiktok"], updatedAt: serverTimestamp() });
+          showToast("Tirado do Instagram. Continua no TikTok.", "delete");
+        } else {
+          await deleteDoc(doc(db, "contentPosts", p.id));
+          showToast("Post excluído", "delete");
+        }
       } catch (e) {
         console.error(e);
         alert("Não deu para excluir. Tente de novo.");
@@ -2369,6 +2437,7 @@ export default function Conteudos() {
           onEdit={() => setEditor({ post: openPost })}
           onDelete={removePost}
           onToast={showToast}
+          onOpenTikTok={onOpenTikTok}
         />
       )}
       {editor && (
