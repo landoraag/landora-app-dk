@@ -20,7 +20,7 @@ on:
   schedule:
     # Minutos quebrados (não no :00) porque o GitHub atrasa mais as rodadas na virada da hora.
     # Reserva de hora em hora: o cron do GitHub é "melhor esforço" e às vezes atrasa horas.
-    - cron: "17 * * * *"
+    - cron: "25 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

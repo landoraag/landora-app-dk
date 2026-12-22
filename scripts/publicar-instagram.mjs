@@ -395,6 +395,26 @@ async function diagnosticoInstagram() {
   }
 }
 
+// Confere se as regras publicadas do Firestore barram leitura sem login (o repositório é público).
+async function diagnosticoRegras() {
+  let projeto = "";
+  try {
+    projeto = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT).project_id || "";
+  } catch {
+    /* já validado no início */
+  }
+  for (const col of ["contentPosts", "alertas_publicacao"]) {
+    try {
+      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projeto}/databases/(default)/documents/${col}?pageSize=1`);
+      const j = await r.json().catch(() => ({}));
+      const ok = r.status === 403 || r.status === 401;
+      log(`  [diag] regras · leitura sem login em ${col}: HTTP ${r.status} ${j.error?.status || ""} → ${ok ? "BLOQUEADA (certo)" : "LIBERADA (ERRADO!)"}`);
+    } catch (e) {
+      log(`  [diag] regras · ${col}: não deu para testar (${e.cause?.code || e.name})`);
+    }
+  }
+}
+
 // ------------------------------------------------------------------ principal
 async function main() {
   const db = initFirebase();
@@ -426,6 +446,7 @@ async function main() {
         partes.push(`Instagram NÃO respondeu: ${redact(e.message)}`);
       }
       await diagnosticoInstagram();
+      await diagnosticoRegras();
     } else partes.push("IG_ACCESS_TOKEN ou IG_USER_ID não configurado.");
     partes.push("Nenhum post foi alterado ou publicado.");
     const msg = partes.join(" ");
