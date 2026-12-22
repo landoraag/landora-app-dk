@@ -199,7 +199,18 @@ async function publicarNoInstagram(post) {
     await esperarContainer(containerId, 2 * 60 * 1000);
   }
 
-  const pub = await graph("POST", `${IG_USER_ID}/media_publish`, { creation_id: containerId });
+  // O passo final às vezes devolve erro interno passageiro da Meta (código -1): tenta de novo com o mesmo container.
+  let pub;
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      pub = await graph("POST", `${IG_USER_ID}/media_publish`, { creation_id: containerId });
+      break;
+    } catch (e) {
+      if (tentativa >= 3 || !/código -1\b|código 2\b|código 1\b/.test(e.message)) throw e;
+      log(`  passo final recusado (tentativa ${tentativa}); tentando de novo.`);
+      await sleep(tentativa * 45000);
+    }
+  }
   let permalink = "";
   try {
     permalink = (await graph("GET", pub.id, { fields: "permalink" })).permalink || "";
