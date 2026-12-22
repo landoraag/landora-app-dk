@@ -358,6 +358,15 @@ async function main() {
       try {
         const conta = await graph("GET", IG_USER_ID, { fields: "username" });
         partes.push(`Instagram conectado como @${conta.username || "?"}.`);
+        try {
+          const ult = await graph("GET", `${IG_USER_ID}/media`, { fields: "timestamp,media_product_type", limit: "6" });
+          for (const m of ult.data || []) log(`  ig: ${m.timestamp} ${m.media_product_type}`);
+          const q = await graph("GET", `${IG_USER_ID}/content_publishing_limit`, { fields: "quota_usage,config" });
+          log(`  cota: ${JSON.stringify(q.data?.[0] || q)}`);
+        } catch (e) {
+          log(`  diag ig: ${redact(e.message)}`);
+        }
+        log(`  host: ${IG_HOST} ${IG_VERSION} token=${IG_TOKEN.slice(0, 3) === "EAA" ? "facebook-login" : "instagram-login"}`);
       } catch (e) {
         partes.push(`Instagram NÃO respondeu: ${redact(e.message)}`);
       }
