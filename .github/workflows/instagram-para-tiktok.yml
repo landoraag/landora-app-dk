@@ -1,9 +1,12 @@
-# Lista (só leitura) o que está no planejamento do Instagram e o que já está no TikTok.
-# Só pelo botão "Run workflow".
-name: TikTok · conferir planejamento do Instagram
+# Uso único: leva os vídeos do Instagram para a aba TikTok. Sem marcar "gravar", só simula.
+name: TikTok · trazer vídeos do Instagram
 
 on:
   workflow_dispatch:
+    inputs:
+      gravar:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,4 +33,7 @@ jobs:
       - name: Conferir
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GRAVAR: ${{ inputs.gravar }}
         run: node instagram-para-tiktok.mjs
