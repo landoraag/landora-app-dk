@@ -55,9 +55,10 @@ export function criarLeitor({ chave, fetchFn = fetch }) {
   };
 }
 
-// O Buffer devolve 0 quando a rede não informou o dado. Sem atualização = sem dado (null), nunca zero.
+// O Buffer devolve 0 quando a rede não informou o dado, e atualiza uma vez por dia. Um número tirado na
+// hora do envio ainda não diz nada. Nesses casos é "sem dado" (null), nunca zero.
 export function lerValores(no) {
-  if (!no.metricsUpdatedAt) return null;
+  if (!no.metricsUpdatedAt || Date.parse(no.metricsUpdatedAt) - Date.parse(no.sentAt) < HORA) return null;
   const v = {};
   for (const m of no.metrics || []) if (NOMES[m.type] && Number.isFinite(m.value)) v[NOMES[m.type]] = m.value;
   if (!Object.keys(v).length) return null;

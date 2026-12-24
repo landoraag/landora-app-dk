@@ -56,6 +56,7 @@ import {
 
 import { fromInstagram, onTikTok, videoOf } from "../../lib/tiktok";
 import Tiktok from "./Tiktok";
+import Insights from "./Insights";
 
 const FOLDER = "landora/conteudos";
 
@@ -2086,7 +2087,8 @@ const NETWORK_KEY = "landora:conteudos-rede";
 export default function Conteudos() {
   const [network, setNetwork] = useState(() => {
     try {
-      return localStorage.getItem(NETWORK_KEY) === "tiktok" ? "tiktok" : "instagram";
+      const v = localStorage.getItem(NETWORK_KEY);
+      return ["tiktok", "insights"].includes(v) ? v : "instagram";
     } catch {
       return "instagram";
     }
@@ -2103,17 +2105,18 @@ export default function Conteudos() {
   }
   return (
     <>
-      <div className="tk-network" role="tablist" aria-label="Rede social">
+      <div className="tk-network" role="tablist" aria-label="Seções de conteúdo">
         {[
           ["instagram", "Instagram"],
           ["tiktok", "TikTok"],
+          ["insights", "Insights"],
         ].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={network === k} className={network === k ? "on" : ""} onClick={() => go(k)}>
             {label}
           </button>
         ))}
       </div>
-      {network === "tiktok" ? <Tiktok initialOpen={openTk} /> : <Instagram onOpenTikTok={(id) => go("tiktok", id)} />}
+      {network === "insights" ? <Insights /> : network === "tiktok" ? <Tiktok initialOpen={openTk} /> : <Instagram onOpenTikTok={(id) => go("tiktok", id)} />}
     </>
   );
 }

@@ -35,6 +35,7 @@ function fakeDb(guardado = {}) {
 
 test("sem atualização é sem dado, não zero; alcance 0 vira ausente", () => {
   assert.equal(lerValores({ metricsUpdatedAt: null, metrics: m({ views: 0 }) }), null);
+  assert.equal(lerValores(no(0.2, { views: 0, reactions: 0 })), null);
   assert.deepEqual(lerValores(no(30, { views: 50, reactions: 3, comments: 0, shares: 1, reach: 0, xyz: 9 })), { views: 50, likes: 3, comments: 0, shares: 1, reach: null });
 });
 test("grava o último número e congela o retrato da janela", async () => {
