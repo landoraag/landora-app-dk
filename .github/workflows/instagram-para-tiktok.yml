@@ -1,0 +1,33 @@
+# Lista (só leitura) o que está no planejamento do Instagram e o que já está no TikTok.
+# Só pelo botão "Run workflow".
+name: TikTok · conferir planejamento do Instagram
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            landora-app/src/lib
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Conferir
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node instagram-para-tiktok.mjs
