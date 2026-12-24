@@ -21,12 +21,14 @@ export function sum(list) {
 }
 function values(m) {
   if (!m) return null;
-  const v = { views: num(m.views), likes: num(m.likes), comments: num(m.comments), shares: num(m.shares) };
+  const v = { views: num(m.views), likes: num(m.likes), comments: num(m.comments), shares: num(m.shares), reach: num(m.reach), saved: num(m.saved) };
   v.engagement = sum([v.likes, v.comments, v.shares]);
+  v.rate = v.views > 0 && v.engagement !== null ? v.engagement / v.views : null;
   return v.views === null && v.engagement === null ? null : v;
 }
 // Os vídeos costumam começar em preto: sem capa escolhida, usa o quadro dos 2 segundos.
 const coverOf = (p) => (videoOf(p) ? frameUrl(videoOf(p), p.tiktok?.capaMs ?? 2000, 160) : p.coverUrl || "");
+const firstLine = (s) => String(s || "").trim().split("\n")[0].slice(0, 90);
 const titleOf = (p, legenda) => p.title || String(legenda || "").split("\n")[0].slice(0, 70) || "Sem título";
 
 // Uma linha por publicação em cada rede.
@@ -48,7 +50,7 @@ export function buildEntries(posts, igDocs, tkDocs) {
       if (m) seen.add(k);
       const windows = m?.windows || {};
       const w = [...WINDOWS].reverse().find((x) => windows[x]) || null;
-      out.push({ id: "ig-" + p.id, postId: p.id, network: "instagram", title: titleOf(p, p.caption), video: !!videoOf(p), cover: coverOf(p), url: safeLink(p.igPermalink) || "", at: toMs(p.publicadoEm) ?? toMs(m?.any.publicadoEm) ?? fromLocal(p.scheduledAt), windows, window: w, values: w ? windows[w] : null, ageHours: null });
+      out.push({ id: "ig-" + p.id, postId: p.id, network: "instagram", title: titleOf(p, p.caption), caption: firstLine(p.caption), video: !!videoOf(p), cover: coverOf(p), url: safeLink(p.igPermalink) || "", at: toMs(p.publicadoEm) ?? toMs(m?.any.publicadoEm) ?? fromLocal(p.scheduledAt), windows, window: w, values: w ? windows[w] : null, ageHours: null });
     }
     if (onTikTok(p) && tkStatus(p) === "publicado") {
       const t = p.tiktok;
@@ -56,14 +58,14 @@ export function buildEntries(posts, igDocs, tkDocs) {
       const windows = Object.fromEntries(WINDOWS.filter((x) => m?.janelas?.[x]).map((x) => [x, values(m.janelas[x])]));
       const latest = values(m?.metricas);
       const manual = latest ? null : values({ views: num(t.visualizacoes) });
-      out.push({ id: "tk-" + p.id, postId: p.id, network: "tiktok", title: titleOf(p, t.legenda), video: true, cover: tkCover(p, 160) || "", url: safeLink(t.url || m?.url) || "", at: toMs(t.publicadoEm) ?? toMs(m?.publicadoEm) ?? fromLocal(t.agendadoPara), windows, window: null, values: latest || manual, manual: !!manual, ageHours: latest ? num(m.idadeHoras) : null });
+      out.push({ id: "tk-" + p.id, postId: p.id, network: "tiktok", title: titleOf(p, t.legenda), caption: firstLine(t.legenda), video: true, cover: tkCover(p, 160) || "", url: safeLink(t.url || m?.url) || "", at: toMs(t.publicadoEm) ?? toMs(m?.publicadoEm) ?? fromLocal(t.agendadoPara), windows, window: null, values: latest || manual, manual: !!manual, ageHours: latest ? num(m.idadeHoras) : null });
     }
   }
   // Posts feitos à mão no Instagram também têm métricas, mas não têm link no app.
   for (const [k, m] of ig) {
     if (seen.has(k)) continue;
     const w = [...WINDOWS].reverse().find((x) => m.windows[x]) || null;
-    out.push({ id: "ig-" + k, postId: null, network: "instagram", title: m.any.titulo || "Post feito fora do app", video: m.any.formato === "reels", cover: "", url: "", at: toMs(m.any.publicadoEm), windows: m.windows, window: w, values: w ? m.windows[w] : null, ageHours: null });
+    out.push({ id: "ig-" + k, postId: null, network: "instagram", title: m.any.titulo || "Post feito fora do app", caption: "", video: m.any.formato === "reels", cover: "", url: "", at: toMs(m.any.publicadoEm), windows: m.windows, window: w, values: w ? m.windows[w] : null, ageHours: null });
   }
   return out;
 }
@@ -114,3 +116,77 @@ export function ageText(e) {
 }
 export const fmt = (n) => (n === null || n === undefined ? "–" : n >= 10000 ? new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(n) : new Intl.NumberFormat("pt-BR").format(Math.round(n)));
 export const pct = (r) => (r === null ? "–" : new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 }).format(r));
+
+// Vídeos acima da média da própria rede no período, em visualizações ou engajamento.
+// Só com 3 ou mais vídeos com dado. É um sinal para olhar, não uma ordem para gastar.
+export const MIN_FOR_BADGE = 3;
+export function adCandidates(entries) {
+  const out = new Map();
+  for (const network of ["instagram", "tiktok"]) {
+    const list = entries.filter((e) => e.network === network && e.video && e.values);
+    for (const [key, label] of [["views", "visualizações"], ["engagement", "engajamento"]]) {
+      const ok = list.filter((e) => e.values[key] !== null);
+      if (ok.length < MIN_FOR_BADGE) continue;
+      const mean = sum(ok.map((e) => e.values[key])) / ok.length;
+      for (const e of ok) if (e.values[key] > mean) out.set(e.id, [...(out.get(e.id) || []), label]);
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ mapa de calor (horário de Brasília)
+export const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+export const DAY_NAMES = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+export const BLOCKS = [0, 3, 6, 9, 12, 15, 18, 21];
+export const blockText = (h) => `${h}h às ${h + 3}h`;
+export const FEW_POSTS = 5;
+// Brasília é UTC-3 o ano todo, sem horário de verão.
+export function slotOf(ms) {
+  const d = new Date(ms - 3 * 3600e3);
+  return { day: (d.getUTCDay() + 6) % 7, block: Math.floor(d.getUTCHours() / 3) };
+}
+export function heatmap(entries, network, key) {
+  const list = entries.filter((e) => e.at && e.values && e.values[key] !== null && (network === "todas" || e.network === network));
+  const cells = BLOCKS.map(() => DAYS.map(() => ({ count: 0, mean: null })));
+  const totals = BLOCKS.map(() => DAYS.map(() => 0));
+  for (const e of list) {
+    const { day, block } = slotOf(e.at);
+    cells[block][day].count++;
+    totals[block][day] += e.values[key];
+  }
+  let max = 0;
+  cells.forEach((row, b) =>
+    row.forEach((c, d) => {
+      if (!c.count) return;
+      c.mean = totals[b][d] / c.count;
+      max = Math.max(max, c.mean);
+    })
+  );
+  return { cells, max, posts: list.length };
+}
+
+// ------------------------------------------------------------------ resumo para colar no Claude
+const whenText = (ms) => (ms ? new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "sem data");
+export function summaryText(entries, periodLabel, order, badges) {
+  const t = totals(entries);
+  const names = { instagram: "Instagram", tiktok: "TikTok" };
+  const by = order === "engagement" ? "engajamento" : "visualizações";
+  const list = ranking(entries, order);
+  const best = list.slice(0, 5);
+  const worst = list.slice(5).slice(-3).reverse(); // nunca repete quem já está entre os melhores
+  const nums = (v) => [v.views === null ? "visualizações sem dado" : `${fmt(v.views)} visualizações`, v.engagement === null ? "engajamento sem dado" : `${fmt(v.engagement)} de engajamento`, v.rate !== null && `taxa ${pct(v.rate)}`].filter(Boolean).join(" · ");
+  const net = (n) => `- ${names[n]}: ${t[n].count} publicados (${t[n].measured} com dados) · ${nums(t[n])}`;
+  const line = (e, i) => {
+    const v = e.values;
+    const extra = [v.reach !== null && `alcance ${fmt(v.reach)}`, v.saved !== null && `${fmt(v.saved)} ${v.saved === 1 ? "salvo" : "salvos"}`, badges.has(e.id) && "acima da média da rede"].filter(Boolean);
+    return `${i + 1}. ${e.title} [${names[e.network]}] · ${ageText(e).toLowerCase()} · publicado ${whenText(e.at)}\n   ${nums(v)}${extra.length ? " · " + extra.join(" · ") : ""}${e.caption && e.caption !== e.title ? `\n   Legenda: "${e.caption}"` : ""}`;
+  };
+  return [
+    "Resultados do @landora.ag para análise. Diga o que os melhores têm em comum, o que os piores têm de diferente e o que testar nos próximos vídeos.",
+    `Período: ${periodLabel === "Tudo" ? "tudo" : "últimos " + periodLabel} (pela data de publicação)`,
+    `Totais por rede\n${net("instagram")}\n${net("tiktok")}`,
+    `${best.length < 5 ? "Melhores vídeos" : "5 melhores vídeos"} (por ${by})\n${best.map(line).join("\n") || "Nenhum vídeo com dados."}`,
+    worst.length ? `${worst.length === 1 ? "Pior vídeo" : worst.length + " piores vídeos"} (por ${by})\n${worst.map(line).join("\n")}` : "Piores vídeos: ainda não há vídeos suficientes com dados.",
+    `Como ler: engajamento = curtidas + comentários + compartilhamentos; taxa = engajamento / visualizações. Os números têm idades diferentes, então compare com cuidado.${t.all.measured < 8 ? " Ainda há poucos posts com dados: trate como pista, não como padrão." : ""}`,
+  ].join("\n\n");
+}

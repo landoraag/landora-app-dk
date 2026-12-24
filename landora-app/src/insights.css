@@ -60,6 +60,30 @@
 .in-side .win dt, .in-side .win dd { color: #7fb0ff; }
 .in-wait { font-size: .8rem; line-height: 1.5; margin: 0; }
 
+.in-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.in-copy { min-height: 42px; border: 1px solid #24456f; border-radius: 10px; background: #102136; color: #fff; font: inherit; font-size: .84rem; font-weight: 600; padding: 0 14px; cursor: pointer; }
+.in-copy:hover { background: #17304f; }
+.in-copy:disabled { opacity: .45; cursor: default; }
+.in-manual { background: #102136; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.in-manual p { margin: 0 0 8px; font-size: .84rem; }
+.in-manual textarea { width: 100%; border: 1px solid #24456f; border-radius: 8px; background: #0a0a0a; color: var(--text); font: .78rem/1.5 ui-monospace, monospace; padding: 10px; resize: vertical; }
+.in-meta strong { color: #dbe4f1; font-weight: 600; }
+.in-ad { font-size: .74rem; color: #a3b1c6; line-height: 1.6; }
+.in-ad em { font-style: normal; font-weight: 700; color: #9cc2ff; border: 1px solid #2c5fae; border-radius: 99px; padding: 1px 8px; margin-right: 5px; white-space: nowrap; }
+.in-side small { display: block; margin-top: 6px; }
+
+.in-heat { background: #102136; border-radius: 14px; padding: 16px; }
+.in-heat-grid { display: grid; grid-template-columns: 32px repeat(7, minmax(0, 1fr)); gap: 3px; }
+.in-heat-day { text-align: center; font-size: .76rem; color: #a3b1c6; padding-bottom: 4px; }
+.in-heat-hour { font-size: .74rem; color: #a3b1c6; align-self: center; font-variant-numeric: tabular-nums; }
+.in-cell { height: 30px; border: 0; padding: 0; border-radius: 4px; background: #0a0a0a; cursor: default; }
+.in-cell.has { cursor: pointer; }
+.in-cell.on { box-shadow: 0 0 0 2px #fff; }
+.in-heat-read { margin: 14px 0 10px; font-size: .88rem; font-weight: 600; min-height: 2.6em; line-height: 1.3; }
+.in-heat-foot { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: .76rem; color: #a3b1c6; }
+.in-scale { display: inline-flex; align-items: center; gap: 7px; }
+.in-scale i { width: 70px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(0,87,255,.25), #0057ff); }
+
 @media (max-width: 760px) { .in-cards { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 420px) {
   .in-card { padding: 13px; } .in-value { font-size: 1.6rem; }
