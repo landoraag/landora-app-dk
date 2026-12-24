@@ -52,7 +52,7 @@
 .tk-pinned { background: #fe2c55; font-size: .64rem; font-weight: 600; padding: 3px 6px; border-radius: 3px; }
 .tk-badge { font-size: .64rem; font-weight: 700; padding: 3px 7px; border-radius: 99px; background: #343a46; color: #dfe3ec; white-space: nowrap; }
 .tk-badge.pendente { background: #5b4310; color: #fde68a; }
-.tk-badge.aprovado, .tk-badge.agendado, .tk-badge.enviado_rascunho { background: #0b3a94; color: #d6e4ff; }
+.tk-badge.aprovado, .tk-badge.agendado, .tk-badge.enviando, .tk-badge.enviado_buffer, .tk-badge.cancelar { background: #0b3a94; color: #d6e4ff; }
 .tk-badge.publicado { background: #14532d; color: #bbf7d0; }
 .tk-badge.erro { background: #991b1b; color: #fff; }
 .tk-badge.due { background: #fff; color: #0a0a0a; }
@@ -119,6 +119,8 @@
 .tk-cover > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
 .tk-frame { width: 100%; font-size: .78rem; color: var(--gray-soft); }
 .tk-field .tk-frame input { width: 100%; min-height: 28px; padding: 0; border: 0; background: none; accent-color: #0057ff; }
+.tk-lock { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.tk-lock:disabled { opacity: .6; }
 .tk-checkline { display: flex; align-items: center; gap: 10px; font-size: .88rem; cursor: pointer; min-height: 32px; }
 .tk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .tk-more { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid rgba(255,255,255,.07); padding-top: 10px; }
@@ -162,3 +164,5 @@ button.tk-item, .tk-item-open { cursor: pointer; }
   .tk-two { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-ui-disc.spin { animation: none; } }
+.tk-hint { align-self: end; padding-bottom: 6px; }
+.tk-code { border: 0; background: #262a33; color: #fff; border-radius: 6px; padding: 4px 8px; font: 600 .78rem ui-monospace, monospace; cursor: pointer; overflow-wrap: anywhere; }

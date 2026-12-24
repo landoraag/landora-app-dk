@@ -1,0 +1,62 @@
+# TikTok da Landora pelo Buffer. Separado do publicador do Instagram.
+# FASE DE VALIDAÇÃO: sem disparo automático, só pelo botão "Run workflow".
+#   - padrão: teste. Confere chave, canal e fila; não altera nada no app nem no Buffer.
+#   - envio real: marcar "enviar" E ter a variável TIKTOK_BUFFER_ATIVO = true
+#     (Settings → Secrets and variables → Actions → Variables). Para pausar, troque para false.
+# Depois do primeiro envio validado, descomentar o "schedule" abaixo.
+# Repositório público: o log mostra só ids, contagens e códigos.
+name: TikTok · publicar pelo Buffer
+
+on:
+  workflow_dispatch:
+    inputs:
+      enviar:
+        description: "Enviar de verdade (só funciona com TIKTOK_BUFFER_ATIVO = true)"
+        type: boolean
+        default: false
+      post_id:
+        description: "Só este post (id em contentPosts). Vazio = toda a fila."
+        type: string
+        default: ""
+  # schedule:
+  #   - cron: "7,37 * * * *"
+
+concurrency:
+  group: publicar-tiktok
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            landora-app/src/lib
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Testes (sem segredos)
+        run: node --test publicar-tiktok.test.mjs
+      - name: Publicar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TIKTOK_BUFFER_ATIVO: ${{ vars.TIKTOK_BUFFER_ATIVO }}
+          BUFFER_TIKTOK_CHANNEL_ID: ${{ vars.BUFFER_TIKTOK_CHANNEL_ID }}
+          ENVIAR: ${{ github.event_name == 'schedule' || inputs.enviar }}
+          POST_ID: ${{ inputs.post_id }}
+        run: node publicar-tiktok.mjs

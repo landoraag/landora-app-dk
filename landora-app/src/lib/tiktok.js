@@ -1,14 +1,18 @@
 // TikTok dentro da coleção "contentPosts" (a mesma do Instagram).
 //
 //   plataformas: ["instagram", "tiktok"]   sem o campo = só Instagram (posts antigos)
-//   tiktok: { status, legenda, hashtags[], capaUrl, capaMs, agendadoPara, fixado, modoPublicacao,
-//             aprovadoPor, aprovadoEm, videoAprovado, visualizacoes, publicadoEm, url, erroMsg }
+//   tiktok: { status, legenda, hashtags[], capaUrl, capaMs, agendadoPara, fixado,
+//             aprovadoPor, aprovadoEm, videoAprovado, visualizacoes, publicadoEm, url, erroMsg,
+//             e, gravados pelo robô: bufferPostId, bufferPara, enviadoEm, enviandoDesde, tentativasEnvio, conferidoEm }
 //
 // REGRA IMPORTANTE: um post só do TikTok NUNCA pode ter "status" nem "scheduledAt" na raiz. São esses
 // dois campos que o publicador do Instagram, os avisos de atraso e a grade do Instagram usam. Sem
 // eles, o vídeo fica invisível para o Instagram e não tem como sair lá por engano.
 //
-// Ainda não há API do TikTok: nada é publicado sozinho. "enviado_rascunho" e "erro" ficam prontos para ela.
+// Quem publica é o Buffer (scripts/publicar-tiktok.mjs, que usa este mesmo arquivo):
+//   agendado → enviando → enviado_buffer → publicado | erro        cancelar → rascunho
+// "aprovado" é aprovado SEM data futura: não vai para o Buffer.
+// "enviando", "enviado_buffer" e "cancelar" travam a edição: o vídeo já está (ou pode estar) no Buffer.
 
 export const TK_CAPTION_MAX = 2200; // legenda + hashtags (limite da Content Posting API)
 export const TK_MAX_PINNED = 3;
@@ -17,10 +21,14 @@ export const TK_STATES = {
   pendente: "Pendente",
   aprovado: "Aprovado",
   agendado: "Agendado",
-  enviado_rascunho: "Enviado",
+  enviando: "Enviando",
+  enviado_buffer: "No Buffer",
+  cancelar: "Cancelando",
   publicado: "Publicado",
   erro: "Erro",
 };
+
+export const TK_LOCKED = ["enviando", "enviado_buffer", "cancelar"];
 
 export const onTikTok = (post) => !!post?.tiktok && (post.plataformas || []).includes("tiktok");
 export const onInstagram = (post) => !post?.plataformas || post.plataformas.includes("instagram");
@@ -67,7 +75,7 @@ export function newTikTok(extra = {}) {
     capaMs: null,
     agendadoPara: "",
     fixado: false,
-    modoPublicacao: "rascunho",
+    bufferPostId: null,
     aprovadoPor: "",
     aprovadoEm: null,
     videoAprovado: null,
@@ -89,7 +97,7 @@ export function blockReason(post, t = post?.tiktok || {}) {
 export const approvedStatus = (agendadoPara, now) => (agendadoPara && agendadoPara > now ? "agendado" : "aprovado");
 
 // Status depois de salvar uma edição. Mudou o conteúdo de algo aprovado → precisa aprovar de novo.
-const CONTENT = ["legenda", "capaUrl", "capaMs", "modoPublicacao"];
+const CONTENT = ["legenda", "capaUrl", "capaMs"];
 export function statusAfterEdit(post, next, now) {
   const s = tkStatus(post);
   if (!["aprovado", "agendado"].includes(s)) return s;
@@ -116,7 +124,7 @@ export function sortTikTok(posts) {
 }
 // Grade como o público vê: só publicados, ou também o que está para entrar.
 export function publicGrid(posts, withNext) {
-  const ok = withNext ? ["publicado", "agendado", "aprovado", "enviado_rascunho"] : ["publicado"];
+  const ok = withNext ? ["publicado", "agendado", "aprovado", "enviando", "enviado_buffer"] : ["publicado"];
   return sortTikTok(posts.filter((p) => ok.includes(tkStatus(p))));
 }
 

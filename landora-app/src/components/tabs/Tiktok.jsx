@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, deleteField, doc, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
@@ -9,6 +9,7 @@ import { shrinkImage } from "../../lib/image";
 import { longDate, nowLocalISO, shortDate } from "../../lib/content";
 import {
   TK_CAPTION_MAX,
+  TK_LOCKED,
   TK_MAX_PINNED,
   TK_STATES,
   approvedStatus,
@@ -202,7 +203,7 @@ function Player({ post, form, brand }) {
 }
 
 // ---------------------------------------------------------------- post aberto: player + edição + aprovação
-function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
+function Viewer({ post, brand, auto, pinnedCount, onClose, onToast }) {
   const { user, profile } = useAuth();
   const t = post.tiktok;
   const toForm = () => ({
@@ -212,7 +213,6 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
     capaMs: t.capaMs ?? null,
     agendadoPara: t.agendadoPara || "",
     fixado: !!t.fixado,
-    modoPublicacao: t.modoPublicacao || "rascunho",
     visualizacoes: t.visualizacoes ?? "",
     url: t.url || "",
   });
@@ -233,7 +233,6 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
     capaMs: form.capaMs,
     agendadoPara: form.agendadoPara,
     fixado: form.fixado,
-    modoPublicacao: form.modoPublicacao,
     visualizacoes: form.visualizacoes === "" ? null : Number(form.visualizacoes),
     url: safeLink(form.url) || null,
   });
@@ -250,17 +249,26 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
     return () => window.removeEventListener("keydown", k);
   }, [tryClose]);
 
+  // Muda o post só se o status do TikTok ainda for o que está na tela: o robô pode ter acabado de enviar.
+  const guarded = (change) =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref(post.id));
+      if (!snap.exists() || (snap.data().tiktok?.status || "") !== (t.status || "")) throw new Error("mudou");
+      change(tx);
+    });
+  const failText = (e, text) => (e.message === "mudou" ? "O status deste vídeo acabou de mudar. Confira e tente de novo." : text);
+
   // Grava só dentro de "tiktok": o status e a data do Instagram nunca mudam por aqui.
   async function write(fields, msg, kind = "") {
     if (busy) return;
     setError("");
     setBusy(kind || "salvar");
     try {
-      await updateDoc(ref(post.id), { ...Object.fromEntries(Object.entries(fields).map(([k, v]) => ["tiktok." + k, v])), updatedAt: serverTimestamp() });
+      await guarded((tx) => tx.update(ref(post.id), { ...Object.fromEntries(Object.entries(fields).map(([k, v]) => ["tiktok." + k, v])), updatedAt: serverTimestamp() }));
       onToast(msg);
     } catch (e) {
       console.error(e);
-      setError("Não deu para salvar. Confira a conexão e tente de novo.");
+      setError(failText(e, "Não deu para salvar. Confira a conexão e tente de novo."));
     }
     setBusy("");
   }
@@ -288,21 +296,22 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
     if (mustDate && !(c.agendadoPara > now)) return setError("Escolha uma data e hora no futuro para agendar.");
     const s = approvedStatus(c.agendadoPara, now);
     save(
-      { status: s, aprovadoPor: profile?.nickname || user?.email || "", aprovadoEm: serverTimestamp(), videoAprovado: url, erroMsg: null },
-      s === "agendado" ? `Aprovado e agendado para ${shortDate(c.agendadoPara)}` : "Aprovado para o TikTok"
+      { status: s, aprovadoPor: profile?.nickname || user?.email || "", aprovadoEm: serverTimestamp(), videoAprovado: url, erroMsg: null, bufferPostId: null, tentativasEnvio: 0 },
+      s === "agendado" ? `Aprovado e agendado para ${shortDate(c.agendadoPara)}` : "Aprovado. Falta a data para entrar na fila do Buffer."
     );
   }
   async function remove() {
     if (busy || !confirm(shared ? "Tirar este vídeo do TikTok? O post do Instagram continua igual." : "Excluir este vídeo? Ele só existe no TikTok.")) return;
     setBusy("excluir");
     try {
-      if (shared) await updateDoc(ref(post.id), { tiktok: deleteField(), plataformas: ["instagram"], updatedAt: serverTimestamp() });
-      else await deleteDoc(ref(post.id));
+      await guarded((tx) =>
+        shared ? tx.update(ref(post.id), { tiktok: deleteField(), plataformas: ["instagram"], updatedAt: serverTimestamp() }) : tx.delete(ref(post.id))
+      );
       onToast(shared ? "Tirado do TikTok. O Instagram não mudou." : "Vídeo excluído");
       onClose();
     } catch (e) {
       console.error(e);
-      setError("Não deu para excluir. Tente de novo.");
+      setError(failText(e, "Não deu para excluir. Tente de novo."));
       setBusy("");
     }
   }
@@ -368,7 +377,8 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
       setError("O navegador não deixou copiar. Selecione a legenda e copie à mão.");
     }
   }
-  const approved = ["aprovado", "agendado", "enviado_rascunho"].includes(status);
+  const approved = ["aprovado", "agendado"].includes(status);
+  const locked = TK_LOCKED.includes(status);
   const open = ["rascunho", "pendente", "erro"].includes(status);
 
   return createPortal(
@@ -383,13 +393,19 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
               <Badge post={post} now={nowLocalISO()} />
               <span className="tk-muted">{shared ? "Também no Instagram" : "Só no TikTok"}</span>
             </div>
-            {approved && t.aprovadoPor && <p className="tk-muted">Aprovado por {t.aprovadoPor}</p>}
+            {(approved || locked) && t.aprovadoPor && <p className="tk-muted">Aprovado por {t.aprovadoPor}</p>}
             {status === "erro" && t.erroMsg && <p className="tk-error">{t.erroMsg}</p>}
           </div>
 
           {approved && (
             <div className="tk-manual">
-              <p><b>O TikTok ainda não publica sozinho.</b> {t.agendadoPara ? `Em ${longDate(t.agendadoPara)}, poste` : "Poste"} pelo celular e marque aqui.</p>
+              {status === "agendado" && auto ? (
+                <p><b>Vai para o Buffer até 24 h antes.</b> O Buffer publica em {longDate(t.agendadoPara)}.</p>
+              ) : status === "aprovado" && auto ? (
+                <p><b>Falta uma data futura.</b> Sem ela, o vídeo não vai para o Buffer.</p>
+              ) : (
+                <p><b>O envio automático não está ligado.</b> {status === "agendado" ? `Em ${longDate(t.agendadoPara)}, poste` : "Poste"} pelo celular e marque aqui.</p>
+              )}
               <div className="tk-row">
                 <button type="button" className="tk-btn" onClick={copy}>Copiar legenda</button>
                 {url && <a className="tk-btn" href={downloadUrl(url)} target="_blank" rel="noreferrer">Baixar vídeo</a>}
@@ -397,9 +413,28 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
                   Marcar como publicado
                 </button>
               </div>
+              {status === "agendado" && (
+                <p>
+                  Código do post: <button type="button" className="tk-code" title="Copiar" onClick={() => navigator.clipboard?.writeText(post.id).then(() => onToast("Código copiado"), () => {})}>{post.id}</button>
+                </p>
+              )}
+            </div>
+          )}
+          {locked && (
+            <div className="tk-manual">
+              {status === "enviado_buffer" && <p><b>Na fila do Buffer.</b> Ele publica em {longDate(t.agendadoPara)}. Para mudar algo, cancele o envio primeiro.</p>}
+              {status === "enviando" && <p><b>Enviando para o Buffer.</b> Aguarde alguns minutos.</p>}
+              {status === "cancelar" && <p><b>Cancelamento pedido.</b> Ele acontece na próxima rodada do robô. Se faltar pouco para o horário, apague também direto no Buffer.</p>}
+              {status === "enviado_buffer" && (
+                <div className="tk-row">
+                  <button type="button" className="tk-btn" disabled={!!busy} onClick={() => confirm("Tirar da fila do Buffer? O vídeo volta para rascunho.") && write({ status: "cancelar" }, "Cancelamento pedido")}>Cancelar envio</button>
+                  <a className="tk-btn" href="https://publish.buffer.com" target="_blank" rel="noreferrer">Abrir o Buffer</a>
+                </div>
+              )}
             </div>
           )}
 
+          <fieldset className="tk-lock" disabled={locked}>
           <label className="tk-field">
             <span>Legenda do TikTok <em className={total > TK_CAPTION_MAX ? "over" : ""}>{total}/{TK_CAPTION_MAX}</em></span>
             <textarea rows={5} value={form.legenda} onChange={(e) => set("legenda", e.target.value)} placeholder="Separada da legenda do Instagram" />
@@ -415,17 +450,14 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
               {(form.capaUrl || url) && <img src={form.capaUrl || frameUrl(url, form.capaMs, 160)} alt="Capa atual" />}
               <div>
                 <button type="button" className="tk-btn" onClick={() => coverInput.current?.click()} disabled={!!busy}>{busy === "capa" ? "Enviando…" : "Escolher imagem"}</button>
-                {form.capaUrl ? (
-                  <button type="button" className="tk-btn" onClick={() => set("capaUrl", null)}>Usar quadro do vídeo</button>
-                ) : (
-                  duration > 0 && (
+                {form.capaUrl && <button type="button" className="tk-btn" onClick={() => set("capaUrl", null)}>Usar quadro do vídeo</button>}
+                {duration > 0 && (
                     <label className="tk-frame">
                       Quadro: {((form.capaMs || 0) / 1000).toFixed(1).replace(".", ",")} s
                       <input type="range" min="0" max={Math.max(0, Math.floor(duration * 1000) - 100)} step="100" value={form.capaMs || 0} onChange={(e) => set("capaMs", Number(e.target.value))} />
                     </label>
-                  )
                 )}
-                {form.capaUrl && <small className="tk-muted">Imagem própria talvez não possa ser enviada pela API depois.</small>}
+                {form.capaUrl && <small className="tk-muted">A imagem aparece só aqui na grade. No TikTok, a capa será o quadro escolhido acima.</small>}
               </div>
               <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = ""; }} />
               {url && <video src={url} preload="metadata" muted hidden onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)} />}
@@ -437,13 +469,7 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
               <span>Data e hora (Brasília)</span>
               <input type="datetime-local" value={form.agendadoPara} onChange={(e) => set("agendadoPara", e.target.value)} />
             </label>
-            <label className="tk-field">
-              <span>Quando houver API</span>
-              <select value={form.modoPublicacao} onChange={(e) => set("modoPublicacao", e.target.value)}>
-                <option value="rascunho">Enviar como rascunho</option>
-                <option value="direto">Publicar direto</option>
-              </select>
-            </label>
+            <p className="tk-muted tk-hint">Para sair pelo Buffer, o vídeo precisa estar aprovado e ter data futura.</p>
           </div>
           <label className="tk-checkline">
             <input type="checkbox" className="ig-check" checked={form.fixado} onChange={(e) => set("fixado", e.target.checked)} /> Fixado no perfil
@@ -454,13 +480,14 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
               <label className="tk-field"><span>Link do vídeo</span><input value={form.url} onChange={(e) => set("url", e.target.value)} placeholder="tiktok.com/@…" /></label>
             </div>
           )}
+          </fieldset>
 
           {error && <p className="tk-error" role="alert">{error}</p>}
           <div className="tk-actions">
             {open && <button type="button" className="tk-btn primary" disabled={!!busy} onClick={() => approve()}>Aprovar TikTok</button>}
-            {status !== "publicado" && <button type="button" className="tk-btn" disabled={!!busy} onClick={() => approve(true)}>Agendar</button>}
+            {status !== "publicado" && !locked && <button type="button" className="tk-btn" disabled={!!busy} onClick={() => approve(true)}>Agendar</button>}
             {status === "rascunho" && <button type="button" className="tk-btn" disabled={!!busy} onClick={() => save({ status: "pendente" }, "Enviado para aprovação")}>Pedir aprovação</button>}
-            {status !== "rascunho" && status !== "publicado" && (
+            {status !== "rascunho" && status !== "publicado" && !locked && (
               <button type="button" className="tk-btn" disabled={!!busy} onClick={() => save({ status: "rascunho", ...clearApproval }, "Voltou para rascunho")}>Pedir ajuste</button>
             )}
             {status === "publicado" && (
@@ -470,8 +497,8 @@ function Viewer({ post, brand, pinnedCount, onClose, onToast }) {
           </div>
           <div className="tk-more">
             {!shared && url && <button type="button" onClick={toInstagram} disabled={!!busy}>Usar também no Instagram</button>}
-            {!shared && <button type="button" onClick={() => videoInput.current?.click()} disabled={!!busy}>{busy === "video" ? "Enviando vídeo…" : "Trocar vídeo"}</button>}
-            <button type="button" className="danger" onClick={remove} disabled={!!busy}>Excluir do TikTok</button>
+            {!shared && !locked && <button type="button" onClick={() => videoInput.current?.click()} disabled={!!busy}>{busy === "video" ? "Enviando vídeo…" : "Trocar vídeo"}</button>}
+            <button type="button" className="danger" onClick={remove} disabled={!!busy || locked} title={locked ? "Cancele o envio antes de excluir" : ""}>Excluir do TikTok</button>
             <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => { swapVideo(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
         </div>
@@ -562,6 +589,9 @@ function QueueSheet({ posts, onClose, onOpen, onToast }) {
             "tiktok.aprovadoPor": profile?.nickname || user?.email || "",
             "tiktok.aprovadoEm": serverTimestamp(),
             "tiktok.videoAprovado": videoOf(p),
+            "tiktok.erroMsg": null,
+            "tiktok.bufferPostId": null,
+            "tiktok.tentativasEnvio": 0,
             updatedAt: serverTimestamp(),
           });
         await batch.commit();
@@ -671,7 +701,7 @@ function ProfileSheet({ brand, onClose, onToast }) {
 const VIEWS = [
   { key: "grade", label: "Todos os vídeos", icon: "grid", match: () => true },
   { key: "fixados", label: "Fixados", icon: "pin", match: (p) => p.tiktok.fixado },
-  { key: "agendados", label: "Aprovados e agendados", icon: "clock", match: (p) => ["aprovado", "agendado", "enviado_rascunho"].includes(tkStatus(p)) },
+  { key: "agendados", label: "Aprovados e agendados", icon: "clock", match: (p) => ["aprovado", "agendado", ...TK_LOCKED].includes(tkStatus(p)) },
   { key: "rascunhos", label: "Rascunhos e pendentes", icon: "draft", match: (p) => ["rascunho", "pendente", "erro"].includes(tkStatus(p)) },
   { key: "publicados", label: "Publicados", icon: "check", match: (p) => tkStatus(p) === "publicado" },
 ];
@@ -716,6 +746,9 @@ export default function Tiktok({ initialOpen = null }) {
     likes: s.likes || "",
   };
   const link = safeLink(brand.link);
+  // O robô grava a última rodada real. Sem rodada recente, o app avisa para postar à mão.
+  const lastRun = settings.find((x) => x.id === "tiktokBuffer")?.ultimaRodada?.toMillis?.() || 0;
+  const auto = Date.now() - lastRun < 8 * 36e5;
   const shown = useMemo(() => (clean ? publicGrid(posts, withNext) : sortTikTok(posts.filter(VIEWS.find((v) => v.key === view).match))), [posts, clean, withNext, view]);
   const pending = posts.filter((p) => tkStatus(p) === "pendente").length;
   const due = posts.filter((p) => isDue(p, now)).length;
@@ -769,7 +802,7 @@ export default function Tiktok({ initialOpen = null }) {
       </div>
       {!clean && due > 0 && (
         <button type="button" className="tk-due" onClick={() => setView("agendados")}>
-          {due === 1 ? "1 vídeo já passou" : `${due} vídeos já passaram`} da hora. O TikTok ainda não publica sozinho: poste pelo celular e marque como publicado.
+          {due === 1 ? "1 vídeo já passou" : `${due} vídeos já passaram`} da hora. {auto ? "O robô confere na próxima rodada e avisa se algo falhar." : "O envio automático não está ligado: poste pelo celular e marque como publicado."}
         </button>
       )}
 
@@ -807,7 +840,7 @@ export default function Tiktok({ initialOpen = null }) {
         {shown.map((p) => <Tile key={p.id} post={p} now={now} clean={clean} onOpen={setOpenId} />)}
       </div>
 
-      {opened && <Viewer key={opened.id} post={opened} brand={brand} pinnedCount={posts.filter((p) => p.tiktok.fixado).length} onClose={closeViewer} onToast={showToast} />}
+      {opened && <Viewer key={opened.id} post={opened} brand={brand} auto={auto} pinnedCount={posts.filter((p) => p.tiktok.fixado).length} onClose={closeViewer} onToast={showToast} />}
       {sheet === "reuse" && <ReuseSheet onClose={closeSheet} onPicked={(id) => { setSheet(""); setOpenId(id); }} />}
       {sheet === "queue" && <QueueSheet posts={posts} onClose={closeSheet} onOpen={(id) => { setSheet(""); setOpenId(id); }} onToast={showToast} />}
       {sheet === "profile" && <ProfileSheet brand={brand} onClose={closeSheet} onToast={showToast} />}
