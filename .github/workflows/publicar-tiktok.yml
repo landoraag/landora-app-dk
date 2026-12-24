@@ -1,9 +1,10 @@
 # TikTok da Landora pelo Buffer. Separado do publicador do Instagram.
-# FASE DE VALIDAÇÃO: sem disparo automático, só pelo botão "Run workflow".
-#   - padrão: teste. Confere chave, canal e fila; não altera nada no app nem no Buffer.
-#   - envio real: marcar "enviar" E ter a variável TIKTOK_BUFFER_ATIVO = true
-#     (Settings → Secrets and variables → Actions → Variables). Para pausar, troque para false.
-# Depois do primeiro envio validado, descomentar o "schedule" abaixo.
+# Roda sozinho de meia em meia hora. O GitHub costuma atrasar, mas quem publica na hora é o Buffer:
+# o robô só precisa rodar alguma vez nas 24 h antes do horário.
+#   - liga/desliga: variável TIKTOK_BUFFER_ATIVO = true | false (Settings → Secrets and variables →
+#     Actions → Variables). Em false, o disparo automático nem roda. O que já está no Buffer sai
+#     mesmo assim: para impedir, cancele o envio antes no app ou apague direto no Buffer.
+#   - à mão ("Run workflow"), o padrão é teste: não altera nada no app nem no Buffer.
 # Repositório público: o log mostra só ids, contagens e códigos.
 name: TikTok · publicar pelo Buffer
 
@@ -18,8 +19,8 @@ on:
         description: "Só este post (id em contentPosts). Vazio = toda a fila."
         type: string
         default: ""
-  # schedule:
-  #   - cron: "7,37 * * * *"
+  schedule:
+    - cron: "7,37 * * * *"
 
 concurrency:
   group: publicar-tiktok
@@ -30,6 +31,8 @@ permissions:
 
 jobs:
   publicar:
+    # Pausado, a rodada automática para aqui: em modo teste ela gastaria o limite de chamadas do Buffer.
+    if: github.event_name != 'schedule' || vars.TIKTOK_BUFFER_ATIVO == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

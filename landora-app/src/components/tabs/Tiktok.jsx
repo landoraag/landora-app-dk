@@ -404,7 +404,7 @@ function Viewer({ post, brand, auto, pinnedCount, onClose, onToast }) {
               ) : status === "aprovado" && auto ? (
                 <p><b>Falta uma data futura.</b> Sem ela, o vídeo não vai para o Buffer.</p>
               ) : (
-                <p><b>O envio automático não está ligado.</b> {status === "agendado" ? `Em ${longDate(t.agendadoPara)}, poste` : "Poste"} pelo celular e marque aqui.</p>
+                <p><b>O envio automático está parado.</b> {status === "agendado" ? `Em ${longDate(t.agendadoPara)}, poste` : "Poste"} pelo celular e marque aqui.</p>
               )}
               <div className="tk-row">
                 <button type="button" className="tk-btn" onClick={copy}>Copiar legenda</button>
@@ -469,7 +469,7 @@ function Viewer({ post, brand, auto, pinnedCount, onClose, onToast }) {
               <span>Data e hora (Brasília)</span>
               <input type="datetime-local" value={form.agendadoPara} onChange={(e) => set("agendadoPara", e.target.value)} />
             </label>
-            <p className="tk-muted tk-hint">Para sair pelo Buffer, o vídeo precisa estar aprovado e ter data futura.</p>
+            <p className="tk-muted tk-hint">Aprove com pelo menos 3 h de antecedência, para dar tempo de entrar na fila do Buffer.</p>
           </div>
           <label className="tk-checkline">
             <input type="checkbox" className="ig-check" checked={form.fixado} onChange={(e) => set("fixado", e.target.checked)} /> Fixado no perfil
@@ -689,7 +689,7 @@ function ProfileSheet({ brand, onClose, onToast }) {
           <label className="tk-field"><span>Seguidores</span><input inputMode="numeric" value={form.followers} onChange={set("followers")} placeholder="0" /></label>
           <label className="tk-field"><span>Curtidas</span><input inputMode="numeric" value={form.likes} onChange={set("likes")} placeholder="0" /></label>
         </div>
-        <p className="tk-muted">Os números são digitados à mão até conectarmos a API.</p>
+        <p className="tk-muted">Os números são digitados à mão.</p>
         {error && <p className="tk-error">{error}</p>}
         <button className="tk-btn primary" disabled={busy}>Salvar</button>
       </form>
@@ -802,7 +802,7 @@ export default function Tiktok({ initialOpen = null }) {
       </div>
       {!clean && due > 0 && (
         <button type="button" className="tk-due" onClick={() => setView("agendados")}>
-          {due === 1 ? "1 vídeo já passou" : `${due} vídeos já passaram`} da hora. {auto ? "O robô confere na próxima rodada e avisa se algo falhar." : "O envio automático não está ligado: poste pelo celular e marque como publicado."}
+          {due === 1 ? "1 vídeo já passou" : `${due} vídeos já passaram`} da hora. {auto ? "O robô confere na próxima rodada e avisa se algo falhar." : "O envio automático está parado: poste pelo celular e marque como publicado."}
         </button>
       )}
 
