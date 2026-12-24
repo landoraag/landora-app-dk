@@ -1,0 +1,50 @@
+# Métricas do TikTok pelo Buffer, para a aba Insights. Só leitura no Buffer; grava em tk_metricas.
+# Usa a mesma trava do coletor do Instagram: METRICAS_ATIVO = true. À mão, o padrão é só testar.
+# A chave BUFFER_API_KEY precisa da permissão insightsRead.
+name: TikTok · coletar métricas
+
+on:
+  schedule:
+    - cron: "20 13 * * *" # 10:20 em Brasília (o GitHub pode atrasar horas)
+  workflow_dispatch:
+    inputs:
+      gravar:
+        description: "Gravar no Firestore (só funciona com METRICAS_ATIVO = true)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: coletar-metricas-tiktok
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule' || vars.METRICAS_ATIVO == 'true'
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Testes (sem segredos)
+        run: node --test coletar-metricas-tiktok.test.mjs
+      - name: Coletar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_TIKTOK_CHANNEL_ID: ${{ vars.BUFFER_TIKTOK_CHANNEL_ID }}
+          METRICAS_ATIVO: ${{ vars.METRICAS_ATIVO }}
+          GRAVAR: ${{ github.event_name == 'schedule' || inputs.gravar }}
+        run: node coletar-metricas-tiktok.mjs
