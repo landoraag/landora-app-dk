@@ -362,6 +362,7 @@ export default function Financeiro() {
             <StatCard label="Saiu" value={formatBRL(current.saidas)} accent={C.b} tone="tone-b" />
             <StatCard label="Assinaturas" value={formatBRL(current.assinaturas)} accent={C.brand} sub={`Entradas manuais ${formatBRL(current.manualIn)}`} />
             <StatCard
+              main
               label={`Saldo do ciclo ${activeCycle.label}`}
               value={formatBRL(current.saldo)}
               tone={current.saldo >= 0 ? "" : "negative"}

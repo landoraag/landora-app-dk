@@ -41,7 +41,7 @@ function CardHead({ icon, title, to, linkText = "ver tudo", count }) {
   );
 }
 
-// Busca geral do celular: clientes, tarefas, leads e pages num lugar só.
+// Busca geral: clientes, tarefas, leads e pages num lugar só.
 const plain = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const onlyDigits = (v) => String(v || "").replace(/\D/g, "");
 function searchAll(text, { clients, tasks, leads, pages }) {
@@ -166,7 +166,7 @@ export default function Inicio() {
   const mobile = useMobile();
   const [q, setQ] = useState("");
   const [taskModal, setTaskModal] = useState(null);
-  const results = useMemo(() => (mobile && q.trim().length > 1 ? searchAll(q, { clients, tasks, leads, pages }) : null), [mobile, q, clients, tasks, leads, pages]);
+  const results = useMemo(() => (q.trim().length > 1 ? searchAll(q, { clients, tasks, leads, pages }) : null), [q, clients, tasks, leads, pages]);
 
   if (mobile) {
     // Projetos: primeiro os que têm tarefa em aberto (a mais importante aparece no cartão).
@@ -299,11 +299,12 @@ export default function Inicio() {
   return (
     <div className="home">
       <header className="home-hero">
+        <Waves />
         <div>
           <p className="home-date">{dateLabel}</p>
           <h2>
             {greeting()}
-            {firstName ? `, ${firstName}` : ""} 👋
+            {firstName ? `, ${firstName}` : ""}
           </h2>
           <p className="muted">
             {lateCount > 0
@@ -313,7 +314,34 @@ export default function Inicio() {
                 : "Tudo em dia por aqui."}
           </p>
         </div>
+        <label className="home-search">
+          <Icon name="search" size={20} strokeWidth={2} />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, tarefa, lead ou page" aria-label="Buscar cliente, tarefa, lead ou page" />
+        </label>
       </header>
+
+      {results && (
+        <div className="home-results">
+          {results.map(([title, list]) => (
+            <section key={title} className="glass-card home-card">
+              <header className="home-card-head">
+                <h3>{title}</h3>
+              </header>
+              <div className="home-list">
+                {list.slice(0, 6).map((r) => (
+                  <button type="button" key={r.id} className="home-row home-row-btn" onClick={() => navigate(r.to)}>
+                    <div className="home-row-main">
+                      <b>{r.title}</b>
+                      <span>{r.detail || "—"}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+          {results.length === 0 && <p className="home-empty">Nada encontrado com “{q.trim()}”.</p>}
+        </div>
+      )}
 
       <div className="kpi-row">
         <StatCard

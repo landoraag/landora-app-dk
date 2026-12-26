@@ -88,11 +88,11 @@ export default function Relatorios() {
       </div>
 
       <div className="report-kpis">
-        <div className="report-kpi" style={{ "--k": "#0A9FE0" }}>
+        <div className="report-kpi" style={{ "--k": "#4d8bff" }}>
           <span>Implantações</span>
           <b>{formatBRL(totals.implantacao)}</b>
         </div>
-        <div className="report-kpi" style={{ "--k": "#A855F7" }}>
+        <div className="report-kpi" style={{ "--k": "#ffffff" }}>
           <span>Assinaturas (1ª mensalidade no período)</span>
           <b>{formatBRL(totals.assinatura)}</b>
         </div>

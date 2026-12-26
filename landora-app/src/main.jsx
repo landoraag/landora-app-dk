@@ -9,6 +9,7 @@ import "./styles.css";
 import "./links.css";
 import "./views.css";
 import "./mobile.css";
+import "./desktop.css";
 
 // Não deixa o navegador "voltar" para a posição de rolagem da última visita enquanto o app carrega.
 if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";

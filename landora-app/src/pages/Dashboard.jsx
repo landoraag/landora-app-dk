@@ -388,7 +388,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <main className="content">
+        <main className={"content" + (location.pathname.startsWith("/conteudos") ? " keep" : "")}>
           <ErrorBoundary resetKey={location.pathname}>
           <Suspense
             fallback={

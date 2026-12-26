@@ -342,3 +342,33 @@ select option{background:#0f131c;color:var(--ink)}
   .tel-row .btn{flex:1;background:#1c2537}
   .tel-row .tel-go{background:#0057ff;color:#fff}
 }
+
+/* ===================== Computador, dentro do app: mesmo visual do celular ===================== */
+@media (min-width:901px){
+  .embed{--panel:#151c2b;--panel-2:#1c2537;--muted:#a9b2c3;--faint:#a9b2c3;--line:#222c40;--gradient:#0057ff;--glass:#151c2b;--shadow:none;--link:#8fb2ff}
+  .embed .etabs{gap:8px;margin-bottom:22px}
+  .embed .etabs a{min-height:42px;box-sizing:border-box;padding:0 16px;border:0;background:#151c2b;color:#c3cad8;font-size:.9rem}
+  .embed .etabs a:hover{background:#25304a}
+  .embed .etabs a[aria-current="page"]{background:#fff;color:#0a0a0a}
+  .embed .head>div:first-child>h2{font-size:2.1rem;line-height:1.22}
+  .embed :is(.card,.lead,.goal){border:0;border-radius:22px;box-shadow:none}
+  .embed .card{padding:20px 22px}
+  .embed .lead:hover{background:#1c2537}
+  .embed :is(.modal,.drawer){background:#111827;border:0}
+  .embed .modal{border-radius:26px;padding:26px}
+  .embed .btn{min-height:42px;border:0;border-radius:14px;background:#1c2537}
+  .embed .btn:hover{background:#25304a}
+  .embed .btn.pri{background:#0057ff}.embed .btn.pri:hover{background:#2b72ff}
+  .embed .btn.ghost{background:transparent}
+  .embed :is(.chip,.tag,.stage){min-height:38px;padding:0 14px;border:0;background:#1c2537;color:#c3cad8;font-size:.86rem}
+  .embed :is(.chip,.tag,.stage)[aria-pressed="true"]{background:#fff;color:#0a0a0a}
+  .embed :is(input[type=text],input[type=search],input[type=number],input[type=tel],input[type=date],input[type=time],input[type=email],select,textarea){min-height:46px;border-color:transparent;border-radius:14px;background:#1c2537}
+  .embed .eyebrow{letter-spacing:0;text-transform:none;font:600 1.05rem/1.4 var(--f-display);color:var(--ink)}
+  .embed .kpi .n{color:var(--ink)!important}
+  .embed .kpi .l{font-size:.88rem}
+  .embed .bars-mini i{background:#4d8bff!important}
+  .embed .bar{border:0;background:#25304a}.embed .bar>i{background:#4d8bff}
+  .embed .num{background:#1c2537;color:#e6ebf5}
+  .embed .tel-row .tel-go{background:#0057ff;color:#fff}
+  .embed table.t th{letter-spacing:0;text-transform:none;font-size:.84rem;font-weight:500}
+}

@@ -368,7 +368,7 @@ export default function Vendas() {
           </div>
 
           <div className="kpi-row">
-            <StatCard label="Total no período" value={formatBRL(totals.total)} accent={C.b} tone="tone-b" sub={`${filtered.length} ${filtered.length === 1 ? "venda" : "vendas"}`} />
+            <StatCard main label="Total no período" value={formatBRL(totals.total)} accent={C.b} tone="tone-b" sub={`${filtered.length} ${filtered.length === 1 ? "venda" : "vendas"}`} />
             <StatCard label={byMonth ? "Melhor mês" : "Melhor dia"} value={formatBRL(best?.total || 0)} sub={bestLabel} />
             <StatCard label="Implantações" value={formatBRL(totals.implantation)} accent={C.a} />
             <StatCard label="Assinaturas" value={formatBRL(totals.subscription)} accent={C.b} />

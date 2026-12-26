@@ -1,13 +1,10 @@
 // Peças visuais dos gráficos (estilo escuro com brilho, inspirado no Ora Finance).
-// Cores validadas para fundo escuro, inclusive para daltonismo (ciano + roxo).
 import { formatBRL } from "../../lib/format";
 
-// No celular, as cores da marca: azul e branco.
-const PHONE = typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 899px)").matches;
-
+// As cores da marca: azul e branco.
 export const C = {
-  a: PHONE ? "#4d8bff" : "#0A9FE0", // série 1 (entradas, implantações)
-  b: PHONE ? "#ffffff" : "#A855F7", // série 2 (saídas, assinaturas)
+  a: "#4d8bff", // série 1 (entradas, implantações)
+  b: "#ffffff", // série 2 (saídas, assinaturas)
   brand: "#0057FF",
   grid: "rgba(255,255,255,0.06)",
   axis: "#6b7385",
@@ -28,9 +25,9 @@ export const shortMoney = (v) => {
 };
 
 // Cartão de número com a faixa colorida de brilho no topo.
-export function StatCard({ label, value, sub, accent, tone }) {
+export function StatCard({ label, value, sub, accent, tone, main }) {
   return (
-    <div className="kpi" style={{ "--accent": accent || "rgba(255,255,255,0.55)" }}>
+    <div className={"kpi" + (main ? " main" : "")} style={{ "--accent": accent || "rgba(255,255,255,0.55)" }}>
       <span className="kpi-label">{label}</span>
       <strong className={"kpi-value" + (tone ? " " + tone : "")}>{value}</strong>
       {sub && <span className="kpi-sub">{sub}</span>}
