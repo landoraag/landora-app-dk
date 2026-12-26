@@ -106,9 +106,9 @@ const TABS = [
   { to: "/chat", label: "Chat", icon: "chat" },
 ];
 
-// Celular: estas ficam no menu de baixo; as outras vão para o menu ☰.
-const MOBILE_BOTTOM = ["/chat", "/financeiro", "/relatorios"];
-const MOBILE_DRAWER = TABS.filter((t) => !MOBILE_BOTTOM.includes(t.to));
+// Celular: atalhos do menu de baixo (o Perfil entra no fim). O menu ☰ mostra todas as abas.
+const MOBILE_BOTTOM = ["/inicio", "/conteudos", "/chat"];
+const MOBILE_DRAWER = TABS;
 const MOBILE_BOTTOM_TABS = MOBILE_BOTTOM.map((to) => TABS.find((t) => t.to === to));
 
 // lembra se o menu ficou aberto ou fechado
@@ -190,7 +190,8 @@ export default function Dashboard() {
     vtPending.current = false;
   }, [location.key]);
 
-  const drawerHasActive = MOBILE_DRAWER.some((t) => location.pathname.startsWith(t.to));
+  // Pontinho no ☰: a aba aberta não está no menu de baixo.
+  const drawerHasActive = MOBILE_DRAWER.some((t) => !MOBILE_BOTTOM.includes(t.to) && location.pathname.startsWith(t.to));
   const [query, setQuery] = useState("");
   const searchRef = useRef(null);
   const focusSearchNext = useRef(false);

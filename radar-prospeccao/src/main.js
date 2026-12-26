@@ -359,6 +359,7 @@ function vInicio() {
   <div class="head"><div><h2>Bom trabalho${me.apelido ? ", " + esc(me.apelido) : ""}</h2>
     <p class="muted">${S.meta ? `${Lx.length.toLocaleString("pt-BR")} empresas sem site em ${S.meta.cidades.map((c) => c.nome).join(", ")}. Base oficial da Receita Federal.` : "Carregando a base…"}</p></div>
     <a class="btn pri" href="#busca">${icon("i-search")} Buscar prospecções</a></div>
+  <div class="hoje">
   <div class="grid g4">
     <div class="card kpi"><div class="n" style="color:var(--a)">${cnt("A").toLocaleString("pt-BR")}</div><div class="l">Muito fácil de vender</div></div>
     <div class="card kpi"><div class="n" style="color:var(--b)">${cnt("B").toLocaleString("pt-BR")}</div><div class="l">Fácil</div></div>
@@ -377,6 +378,7 @@ function vInicio() {
       <div class="card" style="font-size:13px"><div class="eyebrow">Atualização automática</div><p style="margin:6px 0 0">${agendaResumo()}</p>
         ${last ? `<p class="muted" style="margin:6px 0 0">Última: ${fmtStamp(last.fim)} · ${esc(last.resumo || "")}</p>` : ""}</div>
     </div>
+  </div>
   </div>`;
 }
 function agendaResumo() {
@@ -587,7 +589,7 @@ function wireLeads(root) {
 function openLead(k) { const l = findLead(k); if (!l) return; S._open = k; drawLead(l); }
 function drawLead(l) {
   const k = leadKey(l), f = F(l), st = f.etapa || "novo", tags = f.tags || [];
-  const tels = (l.t || []).map((t) => `<div class="row" style="gap:6px"><span class="mono">${esc(t)}</span>${isCel(t) ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(t)}" data-wa="${esc(k)}">WhatsApp</a>` : ""}<button class="btn sm ghost" data-copy="${esc(t)}">Copiar</button></div>`).join("")
+  const tels = (l.t || []).map((t) => `<div class="row" style="gap:6px"><span class="mono">${esc(t)}</span><a class="btn sm" href="tel:+55${digits(t)}">Ligar</a>${isCel(t) ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(t)}" data-wa="${esc(k)}">WhatsApp</a>` : ""}<button class="btn sm ghost" data-copy="${esc(t)}">Copiar</button></div>`).join("")
     || `<span style="color:var(--bad)">Sem telefone confiável: o cadastro só tem o número do contador. Melhor visitar.</span>`;
   const hist = (f.hist || []).slice().reverse().slice(0, 8).map((h) => `<div class="faint" style="font-size:12.5px">${fmtStamp(h.em)} · ${esc(nick(h.por))} · ${esc(STAGES.find((s) => s.k === h.e)?.l || TAGS.find((s) => s.k === h.e)?.l || h.e)}</div>`).join("");
   const gm = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.n + " " + (l.a || "") + " " + l.c)}`;
@@ -598,6 +600,8 @@ function drawLead(l) {
       <button class="star" id="dStar" aria-pressed="${!!f.fav}" aria-label="Favorito" title="Favorito" style="font-size:26px">★</button>
       <button class="btn ghost" data-close aria-label="Fechar">✕</button></div>
     <div class="card" style="padding:12px;display:grid;gap:8px"><div class="eyebrow">Contato</div>${tels}${l.e ? `<div class="row"><span class="mono" style="font-size:13px">${esc(l.e)}</span><button class="btn sm ghost" data-copy="${esc(l.e)}">Copiar</button></div>` : ""}</div>
+    <div class="card" style="padding:12px;display:grid;gap:8px"><div class="row"><div class="eyebrow">Abordagem sugerida</div><span class="sp"></span><button class="btn sm pri" id="msgBtn">Montar mensagem</button></div>
+      <div style="font-size:13.5px"><b>Gancho:</b> ${esc(GANCHO[l.r] || "Site próprio com WhatsApp e Google: ser encontrado por quem procura.")}</div><div id="msgOut"></div></div>
     <div><div class="eyebrow" style="margin-bottom:6px">Organização</div>
       <div class="tagbar" id="dTags">${TAGS.map((t) => `<button class="tag" data-t="${t.k}" aria-pressed="${tags.includes(t.k)}">${t.l}</button>`).join("")}</div>
       <div class="grid g2" style="margin-top:8px"><label class="f">Voltar a falar em<input type="date" id="dRet" value="${esc(f.retorno || "")}"></label>
@@ -607,8 +611,6 @@ function drawLead(l) {
       <div class="row" style="margin-top:8px">${f.resp === uid() ? `<button class="btn sm" id="unclaim">Largar este lead</button>` : `<button class="btn sm" id="claim">${f.resp ? "Assumir no lugar de " + esc(nick(f.resp)) : "Assumir este lead"}</button>`}${hist ? `<details style="font-size:12.5px"><summary class="faint" style="cursor:pointer">Histórico</summary>${hist}</details>` : ""}</div></div>
     <label class="f">Anotações da equipe<textarea id="nota" placeholder="Ex.: falei com a dona, pediu retorno sexta à tarde">${esc(f.nota || "")}</textarea></label>
     <div class="row"><span class="sp"></span><button class="btn sm" id="saveNota">Salvar anotação e datas</button></div>
-    <div class="card" style="padding:12px;display:grid;gap:8px"><div class="row"><div class="eyebrow">Abordagem sugerida</div><span class="sp"></span><button class="btn sm pri" id="msgBtn">Montar mensagem</button></div>
-      <div style="font-size:13.5px"><b>Gancho:</b> ${esc(GANCHO[l.r] || "Site próprio com WhatsApp e Google: ser encontrado por quem procura.")}</div><div id="msgOut"></div></div>
     <dl class="kv">
       <dt>Ramo</dt><dd>${esc(l.r)}</dd><dt>Cidade</dt><dd>${esc(l.c)}${l.uf ? "/" + esc(l.uf) : ""}</dd>
       <dt>Endereço</dt><dd>${esc(l.a || "—")} · <a href="${gm}" target="_blank" rel="noopener">abrir no Google Maps</a></dd>
@@ -668,7 +670,7 @@ function showMsg(l, el, v) {
   const oi = pessoa && !/ltda|eireli|me$/i.test(pessoa) ? `Oi, ${pessoa[0].toUpperCase() + pessoa.slice(1).toLowerCase()}! ` : "Olá! ";
   const eu = quem ? `Aqui é ${quem}, da Landora. ` : "Aqui é da Landora. ";
   const ganho = (GANCHO[l.r] || "um site próprio com WhatsApp e Google").replace(/\.$/, "");
-  const online = l.vs === "nao_encontrado" ? `Procurei a ${l.n} no Google e não achei uma página de vocês, então quem procura acaba indo para a concorrência. ` : l.ig ? `Vi o Instagram de vocês (${l.ig}) e dá para transformar esse público em pedidos com um site próprio. ` : "";
+  const online = l.vs === "nao_encontrado" ? `Procurei a ${l.n} no Instagram e no Facebook e não encontrei vocês, então quem procura pode acabar indo para a concorrência. ` : l.ig ? `Vi o Instagram de vocês (${l.ig}) e dá para transformar esse público em pedidos com um site próprio. ` : "";
   const msgs = [
     `${oi}${eu}A gente faz sites para negócios de ${l.c}. ${online}Para ${l.r.toLowerCase()} costuma funcionar assim: ${ganho.charAt(0).toLowerCase() + ganho.slice(1)}. Posso te mandar um exemplo rápido?`,
     `${oi}${eu}${online}Montamos sites e páginas simples para empresas da região, com botão de WhatsApp e aparecendo no Google. Para a ${l.n} eu pensei em: ${ganho.charAt(0).toLowerCase() + ganho.slice(1)}. Faz sentido conversar 5 minutos essa semana?`,

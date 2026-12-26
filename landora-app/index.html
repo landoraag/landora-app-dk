@@ -64,12 +64,19 @@
       <button id="intro-skip" type="button">Pular</button>
     </div>
     <script>
-      // Toca a intro toda vez que o app abre ou a página é atualizada.
+      // Toca a intro na primeira vez que o app abre no dia, em cada aparelho.
       // Computador: tenta com som. Celular: começa sem som (é a única forma que o celular deixa
       // tocar sozinho) com o botão "Ativar som". Se o aparelho não deixar tocar vídeo nenhum
       // (ex.: iPhone em economia de bateria), mostra o logo animado no lugar.
       (function () {
         var intro = document.getElementById("intro");
+        // Já tocou hoje neste aparelho: abre direto. Sem acesso ao armazenamento, toca normalmente.
+        try {
+          var now = new Date();
+          var today = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+          if (localStorage.getItem("landora:intro-day") === today) { intro.remove(); return; }
+          localStorage.setItem("landora:intro-day", today);
+        } catch (e) {}
         var video = document.getElementById("intro-video");
         var done = false;
         var mode = "video";
