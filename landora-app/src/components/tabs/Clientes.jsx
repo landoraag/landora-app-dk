@@ -6,6 +6,8 @@ import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate } from "../../lib/format";
 import Avatar from "../Avatar";
 import Icon from "../Icons";
+import { useMobile } from "../../lib/useMobile";
+import { MEmpty, MHead, MIconLink, MRow, MSearch, telLink, useUrlAction } from "../Mobile";
 
 const EMPTY = { name: "", phone: "", location: "", email: "", brandName: "" };
 
@@ -64,6 +66,10 @@ export default function Clientes() {
     );
   }, [clientes, search]);
 
+  const mobile = useMobile();
+  useUrlAction("abrir", (id) => setView(clientes.find((c) => c.id === id) || null), clientes.length > 0);
+  const withMonthly = clientes.filter((c) => stats[c.id]?.monthly > 0).length;
+
   const pageTitle = (id) => pages.find((p) => p.id === id)?.title || "—";
   const viewClient = view ? clientes.find((c) => c.id === view.id) || view : null;
 
@@ -107,64 +113,96 @@ export default function Clientes() {
 
   return (
     <div>
-      <header className="content-header leads-head">
-        <div>
-          <h2>Clientes</h2>
-          <p className="muted">Quem já comprou com vocês, com vendas e assinaturas.</p>
-        </div>
-        <button className="btn btn-gradient" onClick={openNew}>
-          + Novo cliente
-        </button>
-      </header>
-
-      <div className="leads-toolbar">
-        <input
-          className="leads-search"
-          placeholder="Buscar por nome, marca, telefone, e-mail, cidade…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-      <p className="muted leads-count">
-        {filtered.length} {filtered.length === 1 ? "cliente" : "clientes"}
-        {filtered.length !== clientes.length ? ` de ${clientes.length}` : ""}
-      </p>
-
-      <div className="client-grid">
-        {filtered.map((c) => {
-          const st = stats[c.id];
-          const wa = whatsappLink(c.phone);
-          return (
-            <div key={c.id} className="client-card" onClick={() => setView(c)}>
-              <div className="client-top">
-                <Avatar name={c.brandName || c.name} size={44} />
-                <div className="client-names">
-                  <b>{c.name}</b>
-                  <span>{c.brandName || "—"}</span>
-                </div>
-                {wa && (
-                  <a className="client-wa" href={wa} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="WhatsApp">
-                    <Icon name="chat" size={16} />
-                  </a>
-                )}
-              </div>
-              <div className="client-info">
-                {c.phone && <span>📞 {c.phone}</span>}
-                {c.location && <span>📍 {c.location}</span>}
-              </div>
-              <div className="client-chips">
-                <span className="client-chip">
-                  {st?.sales.length || 0} {st?.sales.length === 1 ? "venda" : "vendas"}
-                </span>
-                {st?.monthly > 0 && <span className="client-chip sub">{formatBRL(st.monthly)}/mês</span>}
-              </div>
+      {mobile ? (
+        <>
+          <MHead
+            title="Clientes"
+            sub={`${clientes.length} ${clientes.length === 1 ? "cliente" : "clientes"}${withMonthly ? `, ${withMonthly} com mensalidade` : ""}`}
+            action={
+              <button type="button" className="m-top-text" onClick={openNew}>
+                Novo cliente
+              </button>
+            }
+          />
+          <MSearch value={search} onChange={setSearch} placeholder="Nome, marca ou cidade" />
+          {filtered.map((c) => {
+            const st = stats[c.id];
+            const n = st?.sales.length || 0;
+            return (
+              <MRow
+                key={c.id}
+                avatar={c.brandName || c.name}
+                title={c.brandName ? `${c.name}, ${c.brandName}` : c.name}
+                detail={[`${n} ${n === 1 ? "venda" : "vendas"}`, st?.monthly > 0 && `${formatBRL(st.monthly)} por mês`, c.location].filter(Boolean).join(", ")}
+                onClick={() => setView(c)}
+                right={whatsappLink(c.phone) && <MIconLink icon="chat" href={whatsappLink(c.phone)} label={`WhatsApp de ${c.name}`} external />}
+              />
+            );
+          })}
+          {!loading && filtered.length === 0 && <MEmpty>{clientes.length === 0 ? "Nenhum cliente cadastrado ainda." : "Nenhum cliente com essa busca."}</MEmpty>}
+        </>
+      ) : (
+        <>
+          <header className="content-header leads-head">
+            <div>
+              <h2>Clientes</h2>
+              <p className="muted">Quem já comprou com vocês, com vendas e assinaturas.</p>
             </div>
-          );
-        })}
-        {!loading && filtered.length === 0 && (
-          <p className="muted empty">{clientes.length === 0 ? "Nenhum cliente cadastrado ainda." : "Nenhum cliente com essa busca."}</p>
-        )}
-      </div>
+            <button className="btn btn-gradient" onClick={openNew}>
+              + Novo cliente
+            </button>
+          </header>
+
+          <div className="leads-toolbar">
+            <input
+              className="leads-search"
+              placeholder="Buscar por nome, marca, telefone, e-mail, cidade…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <p className="muted leads-count">
+            {filtered.length} {filtered.length === 1 ? "cliente" : "clientes"}
+            {filtered.length !== clientes.length ? ` de ${clientes.length}` : ""}
+          </p>
+
+          <div className="client-grid">
+            {filtered.map((c) => {
+              const st = stats[c.id];
+              const wa = whatsappLink(c.phone);
+              return (
+                <div key={c.id} className="client-card" onClick={() => setView(c)}>
+                  <div className="client-top">
+                    <Avatar name={c.brandName || c.name} size={44} />
+                    <div className="client-names">
+                      <b>{c.name}</b>
+                      <span>{c.brandName || "—"}</span>
+                    </div>
+                    {wa && (
+                      <a className="client-wa" href={wa} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="WhatsApp">
+                        <Icon name="chat" size={16} />
+                      </a>
+                    )}
+                  </div>
+                  <div className="client-info">
+                    {c.phone && <span>📞 {c.phone}</span>}
+                    {c.location && <span>📍 {c.location}</span>}
+                  </div>
+                  <div className="client-chips">
+                    <span className="client-chip">
+                      {st?.sales.length || 0} {st?.sales.length === 1 ? "venda" : "vendas"}
+                    </span>
+                    {st?.monthly > 0 && <span className="client-chip sub">{formatBRL(st.monthly)}/mês</span>}
+                  </div>
+                </div>
+              );
+            })}
+            {!loading && filtered.length === 0 && (
+              <p className="muted empty">{clientes.length === 0 ? "Nenhum cliente cadastrado ainda." : "Nenhum cliente com essa busca."}</p>
+            )}
+          </div>
+        </>
+      )}
 
       {/* ---------- Ficha do cliente ---------- */}
       {viewClient && (
@@ -215,6 +253,11 @@ export default function Clientes() {
             </div>
 
             <div className="modal-actions wrap">
+              {mobile && telLink(viewClient.phone) && (
+                <a className="btn btn-gradient" href={telLink(viewClient.phone)}>
+                  Ligar
+                </a>
+              )}
               {whatsappLink(viewClient.phone) && (
                 <a className="btn btn-ghost" href={whatsappLink(viewClient.phone)} target="_blank" rel="noreferrer">
                   WhatsApp

@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { lazyPage } from "../lib/lazyPage";
 import { useWarmCollections } from "../lib/useCollection";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { NavLink, Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { CallProvider } from "../context/CallContext";
 import CallBar from "../components/CallBar";
@@ -106,10 +106,24 @@ const TABS = [
   { to: "/chat", label: "Chat", icon: "chat" },
 ];
 
-// Celular: atalhos do menu de baixo (o Perfil entra no fim). O menu ☰ mostra todas as abas.
+// Celular: menu de baixo (o botão + fica no meio e o Perfil no fim) e menu ☰ com todas as abas em grupos.
 const MOBILE_BOTTOM = ["/inicio", "/conteudos", "/chat"];
-const MOBILE_DRAWER = TABS;
-const MOBILE_BOTTOM_TABS = MOBILE_BOTTOM.map((to) => TABS.find((t) => t.to === to));
+const tabOf = (to) => TABS.find((t) => t.to === to);
+const MOBILE_GROUPS = [
+  { title: "Dia a dia", tabs: ["/inicio", "/tarefas", "/agenda", "/metas", "/conteudos", "/chat"] },
+  { title: "Clientes", tabs: ["/leads", "/prospeccao", "/clientes", "/landing-pages", "/site"] },
+  { title: "Dinheiro", tabs: ["/vendas", "/financeiro", "/relatorios"] },
+].map((g) => ({ ...g, tabs: g.tabs.map(tabOf) }));
+
+// Botão +: cada item abre a aba já com o formulário aberto (as abas leem "?novo=1").
+const QUICK_ADD = [
+  { to: "/tarefas?novo=1", label: "Tarefa", icon: "tarefas" },
+  { to: "/agenda?novo=1", label: "Compromisso", icon: "agenda" },
+  { to: "/leads?novo=1", label: "Lead", icon: "leads" },
+  { to: "/vendas?novo=1", label: "Venda", icon: "vendas" },
+  { to: "/financeiro?novo=1", label: "Entrada ou saída", icon: "swap" },
+  { to: "/conteudos?novo=1", label: "Post", icon: "conteudos" },
+];
 
 // lembra se o menu ficou aberto ou fechado
 const COLLAPSE_KEY = "landora:sidebar-collapsed";
@@ -124,12 +138,20 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const [drawerOpen, setDrawerOpen] = useState(false); // menu ☰ do celular
-
-  // Fecha o menu ☰ ao trocar de aba; Esc também fecha.
+  // Celular: painel aberto por cima da tela (null | "menu" = ☰ | "add" = botão +).
+  const [sheet, setSheet] = useState(null);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    setDrawerOpen(false);
-  }, [location.pathname]);
+    const onScroll = () => setScrolled(window.scrollY > 6);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Fecha o painel ao trocar de aba; Esc também fecha.
+  useEffect(() => {
+    setSheet(null);
+  }, [location.pathname, location.search]);
   // Cada aba abre no topo.
   // (Com chaves de propósito: navegadores novos fazem scrollTo devolver uma Promise, e um efeito
   // não pode devolver nada além de uma função; isso quebrava a tela ao trocar de aba.)
@@ -137,11 +159,15 @@ export default function Dashboard() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   useEffect(() => {
-    if (!drawerOpen) return undefined;
-    const onKey = (e) => e.key === "Escape" && setDrawerOpen(false);
+    if (!sheet) return undefined;
+    const onKey = (e) => e.key === "Escape" && setSheet(null);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+    document.documentElement.classList.add("m-lock"); // a tela de trás não rola
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("m-lock");
+    };
+  }, [sheet]);
   // Listas usadas pelas abas ficam sempre carregadas: a troca de tela já mostra tudo pronto.
   useWarmCollections(WARM);
 
@@ -172,7 +198,7 @@ export default function Dashboard() {
           const load = PATH_LOADER[url.pathname];
           if (load) await Promise.race([load().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
           flushSync(() => {
-            setDrawerOpen(false);
+            setSheet(null);
             navigate(url.pathname + url.search + url.hash);
           });
         });
@@ -190,8 +216,6 @@ export default function Dashboard() {
     vtPending.current = false;
   }, [location.key]);
 
-  // Pontinho no ☰: a aba aberta não está no menu de baixo.
-  const drawerHasActive = MOBILE_DRAWER.some((t) => !MOBILE_BOTTOM.includes(t.to) && location.pathname.startsWith(t.to));
   const [query, setQuery] = useState("");
   const searchRef = useRef(null);
   const focusSearchNext = useRef(false);
@@ -232,6 +256,12 @@ export default function Dashboard() {
     if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); }
     if (e.key === "Enter" && items[0]) { navigate(items[0].to); setQuery(""); e.currentTarget.blur(); }
   }
+
+  const bottomLink = (to) => (
+    <NavLink key={to} to={to} aria-label={tabOf(to).label} className={({ isActive }) => "bottom-link" + (isActive ? " active" : "")}>
+      <Icon name={tabOf(to).icon} size={25} strokeWidth={2} />
+    </NavLink>
+  );
 
   return (
     <CallProvider>
@@ -307,55 +337,63 @@ export default function Dashboard() {
           </div>
         </aside>
 
-        {/* ---------- Celular: barra do topo com o menu ☰ ---------- */}
-        <header className="mobile-topbar">
-          <button
-            type="button"
-            className={"topbar-menu" + (drawerHasActive ? " has-active" : "")}
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Abrir menu"
-            aria-expanded={drawerOpen}
-          >
-            <Icon name="menu" size={22} strokeWidth={2} />
+        {/* ---------- Celular: barra do topo, menu ☰ e botão + ---------- */}
+        <header className={"m-topbar" + (scrolled ? " scrolled" : "") + (location.pathname.startsWith("/inicio") ? " on-blue" : "")}>
+          <button type="button" className="m-top-btn" onClick={() => setSheet("menu")} aria-label="Abrir menu" aria-expanded={sheet === "menu"}>
+            <Icon name="menuShort" size={24} strokeWidth={2} />
           </button>
-          <NavLink to="/inicio" className="topbar-logo-link" aria-label="Início">
-            <img className="topbar-logo" src="/logomarca.png" alt="Landora" />
-          </NavLink>
-          <span className="topbar-page">{TABS.find((t) => location.pathname.startsWith(t.to))?.label || (location.pathname.startsWith("/perfil") ? "Perfil" : "")}</span>
+          <span className="m-top-title">{TABS.find((t) => location.pathname.startsWith(t.to))?.label || (location.pathname.startsWith("/perfil") ? "Perfil" : "")}</span>
+          <div id="m-top-slot" />
           <PublishAlerts variant="top" />
         </header>
 
-        <div className={"drawer-backdrop" + (drawerOpen ? " open" : "")} onClick={() => setDrawerOpen(false)} aria-hidden="true" />
-        <nav className={"drawer" + (drawerOpen ? " open" : "")} aria-label="Menu" aria-hidden={!drawerOpen}>
-          <div className="drawer-head">
+        <nav className={"m-sheet m-menu" + (sheet === "menu" ? " open" : "")} aria-label="Menu" aria-hidden={sheet !== "menu"}>
+          <div className="m-menu-head">
             <img src="/logomarca.png" alt="Landora" />
-            <button type="button" className="drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Fechar menu">
-              <Icon name="close" size={20} />
+            <button type="button" className="m-top-btn" onClick={() => setSheet(null)} aria-label="Fechar menu">
+              <Icon name="close" size={24} strokeWidth={2} />
             </button>
           </div>
-          <div className="drawer-section" style={{ "--i": 0 }}>Menu</div>
-          {MOBILE_DRAWER.map((t, i) => (
-            <NavLink
-              key={t.to}
-              to={t.to}
-              style={{ "--i": i + 1 }}
-              tabIndex={drawerOpen ? 0 : -1}
-              className={({ isActive }) => "drawer-link" + (isActive ? " active" : "")}
-            >
-              <Icon name={t.icon} size={20} />
-              <span>{t.label}</span>
-            </NavLink>
+          {MOBILE_GROUPS.map((g) => (
+            <div key={g.title} className="m-menu-group">
+              <h2>{g.title}</h2>
+              <div className="m-menu-grid">
+                {g.tabs.map((t) => (
+                  <NavLink key={t.to} to={t.to} onClick={() => setSheet(null)} className={({ isActive }) => "m-menu-link" + (isActive ? " active" : "")}>
+                    <Icon name={t.icon} size={20} />
+                    <span>{t.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
-          <div className="drawer-foot" style={{ "--i": MOBILE_DRAWER.length + 1 }}>
-            <NavLink to="/perfil" tabIndex={drawerOpen ? 0 : -1} className="drawer-user">
-              <Avatar src={profile?.photoURL} name={profile?.nickname} size={34} />
+          <div className="m-menu-foot">
+            <NavLink to="/perfil" onClick={() => setSheet(null)}>
+              <Avatar src={profile?.photoURL} name={profile?.nickname} size={38} />
               <span>{profile?.nickname}</span>
             </NavLink>
-            <button type="button" className="drawer-logout" onClick={logout} tabIndex={drawerOpen ? 0 : -1}>
+            <button type="button" onClick={logout}>
               <Icon name="logout" size={18} /> Sair
             </button>
           </div>
         </nav>
+
+        <div className={"m-sheet m-add" + (sheet === "add" ? " open" : "")} role="dialog" aria-label="Adicionar" aria-hidden={sheet !== "add"} onClick={() => setSheet(null)}>
+          <h1>O que você quer adicionar?</h1>
+          <div className="m-add-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="m-add-grid">
+              {QUICK_ADD.map((q) => (
+                <Link key={q.to} to={q.to} onClick={() => setSheet(null)}>
+                  <Icon name={q.icon} size={24} />
+                  <span>{q.label}</span>
+                </Link>
+              ))}
+            </div>
+            <button type="button" className="m-add-close" onClick={() => setSheet(null)} aria-label="Fechar">
+              <Icon name="close" size={26} strokeWidth={2.4} />
+            </button>
+          </div>
+        </div>
 
         <main className="content">
           <ErrorBoundary resetKey={location.pathname}>
@@ -397,16 +435,14 @@ export default function Dashboard() {
         <UpdateBanner />
         <NotifyPrompt />
 
-        <nav className="bottom-nav">
-          {MOBILE_BOTTOM_TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} className={({ isActive }) => "bottom-link" + (isActive ? " active" : "")}>
-              <span className="bottom-icon"><Icon name={t.icon} size={22} /></span>
-              <span className="bottom-label">{t.label}</span>
-            </NavLink>
-          ))}
-          <NavLink to="/perfil" className={({ isActive }) => "bottom-link bottom-profile" + (isActive ? " active" : "")}>
-            <span className="bottom-icon"><Avatar src={profile?.photoURL} name={profile?.nickname} size={24} /></span>
-            <span className="bottom-label">Perfil</span>
+        <nav className="bottom-nav" aria-label="Atalhos">
+          {MOBILE_BOTTOM.slice(0, 2).map(bottomLink)}
+          <button type="button" className="m-plus" onClick={() => setSheet("add")} aria-label="Adicionar" aria-expanded={sheet === "add"}>
+            <Icon name="plus" size={27} strokeWidth={2.4} />
+          </button>
+          {MOBILE_BOTTOM.slice(2).map(bottomLink)}
+          <NavLink to="/perfil" aria-label="Perfil" className={({ isActive }) => "bottom-link bottom-profile" + (isActive ? " active" : "")}>
+            <Avatar src={profile?.photoURL} name={profile?.nickname} size={30} />
           </NavLink>
         </nav>
       </div>

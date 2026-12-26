@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { collection, limitToLast, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "./firebase";
+import { cachedList, saveList } from "./localCache";
 
 // Os dados de cada lista ficam guardados em memória e são compartilhados entre as telas.
 // Assim, ao trocar de aba, a tela nova já abre com tudo preenchido (antes ela abria vazia e os
@@ -13,7 +14,8 @@ function getStore(name, orderField, direction, max = 0) {
   const key = `${name}|${orderField || ""}|${direction}|${max}`;
   let s = stores.get(key);
   if (!s) {
-    s = { name, orderField, direction, max, data: [], loaded: false, subs: new Set(), refs: 0, unsub: null, timer: null };
+    // Enquanto o Firestore não responde, mostra a cópia guardada neste aparelho (se houver).
+    s = { key, name, orderField, direction, max, data: cachedList(key) || [], loaded: false, subs: new Set(), refs: 0, unsub: null, timer: null };
     stores.set(key, s);
   }
   return s;
@@ -34,6 +36,7 @@ function retain(s, cb) {
         s.data = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         s.loaded = true;
         s.subs.forEach((f) => f());
+        if (!snap.metadata?.fromCache) saveList(s.name, s.key, s.data);
       },
       (err) => {
         console.error(`Erro lendo ${s.name}:`, err);

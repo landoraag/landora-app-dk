@@ -2,9 +2,12 @@
 // Cores validadas para fundo escuro, inclusive para daltonismo (ciano + roxo).
 import { formatBRL } from "../../lib/format";
 
+// No celular, as cores da marca: azul e branco.
+const PHONE = typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 899px)").matches;
+
 export const C = {
-  a: "#0A9FE0", // série 1 (entradas, implantações)
-  b: "#A855F7", // série 2 (saídas, assinaturas)
+  a: PHONE ? "#4d8bff" : "#0A9FE0", // série 1 (entradas, implantações)
+  b: PHONE ? "#ffffff" : "#A855F7", // série 2 (saídas, assinaturas)
   brand: "#0057FF",
   grid: "rgba(255,255,255,0.06)",
   axis: "#6b7385",

@@ -8,6 +8,8 @@ import { useAuth } from "../../context/AuthContext";
 import { todayISO } from "../../lib/format";
 import { sortTasks } from "../../lib/tasks";
 import { TaskFormModal, TaskItem } from "../TaskParts";
+import { useMobile } from "../../lib/useMobile";
+import { MChips, MEmpty, MHead, useUrlAction } from "../Mobile";
 
 const EMPTY_FORM = { title: "", description: "", category: "", city: "", link: "" };
 
@@ -59,6 +61,13 @@ export default function LandingPages() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, pages]);
+
+  const mobile = useMobile();
+  const [filter, setFilter] = useState("todas"); // celular
+  useUrlAction("abrir", (id) => setView(pages.find((p) => p.id === id) || null), pages.length > 0);
+  const live = pages.filter((p) => p.active !== false);
+  const shownPages =
+    filter === "ativas" ? live : filter === "pendentes" ? pages.filter((p) => openTaskCount[p.id]) : filter === "inativas" ? pages.filter((p) => p.active === false) : pages;
 
   function openNew() {
     setEditing(null);
@@ -170,36 +179,81 @@ export default function LandingPages() {
 
   return (
     <div>
-      <header className="content-header leads-head">
-        <div>
-          <h2>Landing Pages</h2>
-          <p className="muted">Todos os banners criados e implantados para clientes.</p>
-        </div>
-        <button className="btn btn-gradient" onClick={openNew}>
-          + Nova page
-        </button>
-      </header>
-
-      <div className="lp-grid">
-        {pages.map((p) => (
-          <button key={p.id} className={"lp-card" + (p.active === false ? " inactive" : "")} onClick={() => setView(p)}>
-            <div className="lp-card-img" style={{ backgroundImage: p.imageUrl ? `url(${p.imageUrl})` : undefined }}>
-              {!p.imageUrl && <span className="lp-card-noimg">sem imagem</span>}
-              {p.active === false && <span className="lp-badge-off">inativa</span>}
-              {openTaskCount[p.id] > 0 && (
-                <span className="lp-badge-tasks" title="Tarefas pendentes">
-                  ✅ {openTaskCount[p.id]}
+      {mobile ? (
+        <>
+          <MHead
+            title="Pages"
+            sub={`${pages.length} ${pages.length === 1 ? "projeto" : "projetos"}, ${live.length} ${live.length === 1 ? "ativo" : "ativos"}`}
+            action={
+              <button type="button" className="m-top-text" onClick={openNew}>
+                Nova page
+              </button>
+            }
+          />
+          <MChips
+            label="Situação"
+            value={filter}
+            onChange={setFilter}
+            items={[
+              { key: "todas", label: "Todas" },
+              { key: "ativas", label: "Ativas" },
+              { key: "pendentes", label: "Com tarefa" },
+              { key: "inativas", label: "Inativas" },
+            ]}
+          />
+          <div className="m-pages">
+            {shownPages.map((p) => (
+              <button key={p.id} type="button" className={p.active === false ? "off" : ""} onClick={() => setView(p)}>
+                <span className="m-page-img" style={{ backgroundImage: p.imageUrl ? `url(${p.imageUrl})` : undefined }}>
+                  {!p.imageUrl && (p.title || "?")[0].toUpperCase()}
                 </span>
-              )}
+                <b>{p.title}</b>
+                <span>
+                  {p.active === false
+                    ? "Inativa"
+                    : openTaskCount[p.id]
+                      ? `${openTaskCount[p.id]} ${openTaskCount[p.id] === 1 ? "tarefa aberta" : "tarefas abertas"}`
+                      : [p.category, p.city].filter(Boolean).join(", ") || "Nada pendente"}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!loading && shownPages.length === 0 && <MEmpty>{pages.length === 0 ? "Nenhuma page cadastrada ainda." : "Nenhuma page com esse filtro."}</MEmpty>}
+        </>
+      ) : (
+        <>
+          <header className="content-header leads-head">
+            <div>
+              <h2>Landing Pages</h2>
+              <p className="muted">Todos os banners criados e implantados para clientes.</p>
             </div>
-            <div className="lp-card-body">
-              <div className="lp-card-title">{p.title}</div>
-              <div className="lp-card-meta">{[p.category, p.city].filter(Boolean).join(" · ") || "—"}</div>
-            </div>
-          </button>
-        ))}
-        {!loading && pages.length === 0 && <p className="muted empty">Nenhuma landing page cadastrada ainda.</p>}
-      </div>
+            <button className="btn btn-gradient" onClick={openNew}>
+              + Nova page
+            </button>
+          </header>
+
+          <div className="lp-grid">
+            {pages.map((p) => (
+              <button key={p.id} className={"lp-card" + (p.active === false ? " inactive" : "")} onClick={() => setView(p)}>
+                <div className="lp-card-img" style={{ backgroundImage: p.imageUrl ? `url(${p.imageUrl})` : undefined }}>
+                  {!p.imageUrl && <span className="lp-card-noimg">sem imagem</span>}
+                  {p.active === false && <span className="lp-badge-off">inativa</span>}
+                  {openTaskCount[p.id] > 0 && (
+                    <span className="lp-badge-tasks" title="Tarefas pendentes">
+                      ✅ {openTaskCount[p.id]}
+                    </span>
+                  )}
+                </div>
+                <div className="lp-card-body">
+                  <div className="lp-card-title">{p.title}</div>
+                  <div className="lp-card-meta">{[p.category, p.city].filter(Boolean).join(" · ") || "—"}</div>
+                </div>
+              </button>
+            ))}
+            {!loading && pages.length === 0 && <p className="muted empty">Nenhuma landing page cadastrada ainda.</p>}
+          </div>
+        </>
+      )}
 
       {/* ---------- Detalhes ---------- */}
       {viewPage && (

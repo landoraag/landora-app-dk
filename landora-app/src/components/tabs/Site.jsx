@@ -15,6 +15,8 @@ import {
 } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { useMobile } from "../../lib/useMobile";
+import { MBlue, MEmpty, MHead, MRow, MSearch, MSection, MSeg } from "../Mobile";
 
 // Aba "Site": tudo que acontece no site da Landora (landora-page) chega aqui pela função
 // api/site.js — pedidos do Studio, pedidos de projeto exclusivo e o chat do site.
@@ -135,73 +137,165 @@ export default function Site() {
   }, [threads, search, statusFilter]);
 
   const sel = threads.find((t) => t.id === selId) || null;
+  const mobile = useMobile();
+  const main = filtered.find((t) => t.novas > 0); // celular: o pedido novo mais recente em destaque
+  const lastText = (t) => {
+    const m = (t.msgs || [])[t.msgs?.length - 1];
+    return m ? (m.f === "a" ? "Você: " : "") + String(m.t).slice(0, 110) : [t.name, NICHO[t.niche] || t.niche].filter(Boolean).join(", ");
+  };
   const novas = threads.reduce((n, t) => n + (t.novas > 0 ? 1 : 0), 0);
+
+  const locked = (
+    <div className="site-locked">
+      <h3>Ative a lista de acesso para ver os pedidos</h3>
+      <p className="muted">
+        Os pedidos do site têm nome, e-mail e WhatsApp de clientes. Para protegê-los, eles só aparecem com a lista de acesso
+        ligada (assim, uma conta criada por alguém de fora com o link do app não vê nada).
+      </p>
+      <p className="muted">
+        Vá em <b>Perfil → Acesso ao app</b>, coloque o e-mail de vocês dois e ative.
+      </p>
+    </div>
+  );
 
   return (
     <div className="site-tab">
-      <header className="content-header leads-head">
-        <div>
-          <h2>Site {novas > 0 && <span className="site-new-badge">{novas} nova{novas > 1 ? "s" : ""}</span>}</h2>
-          <p className="muted">Pedidos do Studio, projetos exclusivos e mensagens do chat do site da Landora.</p>
-        </div>
-      </header>
-
-      {denied ? (
-        <div className="site-locked">
-          <h3>Ative a lista de acesso para ver os pedidos</h3>
-          <p className="muted">
-            Os pedidos do site têm nome, e-mail e WhatsApp de clientes. Para protegê-los, eles só aparecem com a lista de acesso
-            ligada (assim, uma conta criada por alguém de fora com o link do app não vê nada).
-          </p>
-          <p className="muted">
-            Vá em <b>Perfil → Acesso ao app</b>, coloque o e-mail de vocês dois e ative.
-          </p>
-        </div>
+      {mobile ? (
+        <>
+          <MHead
+            title="Site"
+            sub={novas ? `${novas} ${novas === 1 ? "conversa nova" : "conversas novas"} para responder` : "Pedidos e mensagens do site da Landora"}
+            action={
+              !denied && (
+                <select className="m-top-select" value={STATUS.includes(statusFilter) ? statusFilter : ""} onChange={(e) => setStatusFilter(e.target.value || "abertos")} aria-label="Filtrar por situação">
+                  <option value="">Situação</option>
+                  {STATUS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              )
+            }
+          />
+          {denied ? (
+            locked
+          ) : (
+            <>
+              <MSeg
+                label="Mostrar"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                items={[
+                  { key: "abertos", label: "Em aberto" },
+                  { key: "", label: "Todos" },
+                ]}
+              />
+              {threads.length > 5 && <MSearch value={search} onChange={setSearch} placeholder="Nome, negócio ou WhatsApp" />}
+              {main && (
+                <MBlue>
+                  <div className="m-line-top">
+                    <span className="soft">{main.type === "studio" ? "Pedido do Studio" : main.type === "exclusivo" ? "Projeto exclusivo" : "Contato"}</span>
+                    <span>{fmtWhen(main.upd)}</span>
+                  </div>
+                  <h2>{main.order?.site || main.biz || main.name}</h2>
+                  <p>{lastText(main)}</p>
+                  <div className="m-blue-actions">
+                    <button type="button" className="white" onClick={() => setSelId(main.id)}>
+                      Ver e responder
+                    </button>
+                    {waLink(main.wa) && (
+                      <a href={waLink(main.wa)} target="_blank" rel="noreferrer">
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
+                </MBlue>
+              )}
+              {filtered.length > (main ? 1 : 0) && (
+                <MSection title="Conversas">
+                  {filtered
+                    .filter((t) => t !== main)
+                    .map((t) => (
+                      <MRow
+                        key={t.id}
+                        avatar={t.order?.site || t.biz || t.name}
+                        title={t.order?.site || t.biz || t.name}
+                        detail={
+                          <>
+                            <em className={t.novas > 0 ? "new" : ""}>{t.status || "Novo"}</em>. {lastText(t)}
+                          </>
+                        }
+                        onClick={() => setSelId(t.id)}
+                        right={<span className="m-when">{fmtWhen(t.upd)}</span>}
+                      />
+                    ))}
+                </MSection>
+              )}
+              {!loading && filtered.length === 0 && (
+                <MEmpty>{threads.length === 0 ? "Nenhum pedido do site ainda. Eles aparecem aqui assim que chegarem." : "Nada com esse filtro."}</MEmpty>
+              )}
+            </>
+          )}
+        </>
       ) : (
         <>
-          <div className="leads-toolbar">
-            <input className="leads-search" placeholder="Buscar por nome, negócio, e-mail, WhatsApp…" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="abertos">Em aberto</option>
-              <option value="">Todos</option>
-              {STATUS.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+          <header className="content-header leads-head">
+            <div>
+              <h2>Site {novas > 0 && <span className="site-new-badge">{novas} nova{novas > 1 ? "s" : ""}</span>}</h2>
+              <p className="muted">Pedidos do Studio, projetos exclusivos e mensagens do chat do site da Landora.</p>
+            </div>
+          </header>
 
-          <div className="site-list">
-            {filtered.map((t) => {
-              const last = (t.msgs || [])[t.msgs?.length - 1];
-              return (
-                <button type="button" key={t.id} className={"site-item" + (t.novas > 0 ? " unread" : "")} onClick={() => setSelId(t.id)}>
-                  <div className="site-item-top">
-                    <span className={"site-type " + (t.type || "")}>{TYPE_LABEL[t.type] || "Contato"}</span>
-                    <span className={"site-status " + (STATUS_CLASS[t.status] || "st-novo")}>{t.status || "Novo"}</span>
-                    <span className="site-when">{fmtWhen(t.upd)}</span>
-                  </div>
-                  <div className="site-item-title">{t.order?.site || t.biz || t.name}</div>
-                  <div className="site-item-sub">
-                    {t.name}
-                    {t.niche ? ` · ${NICHO[t.niche] || t.niche}` : ""}
-                    {t.order?.plan ? ` · plano ${t.order.plan}` : ""}
-                  </div>
-                  {last && (
-                    <div className="site-item-last">
-                      {last.f === "a" ? "Você: " : last.f === "s" ? "" : ""}
-                      {String(last.t).slice(0, 110)}
-                    </div>
-                  )}
-                  {t.novas > 0 && <span className="site-dot" aria-label="novidade" />}
-                </button>
-              );
-            })}
-            {!loading && filtered.length === 0 && (
-              <p className="muted empty">{threads.length === 0 ? "Nenhum pedido do site ainda. Eles aparecem aqui assim que chegarem." : "Nada com esse filtro."}</p>
-            )}
-          </div>
+          {denied ? (
+            locked
+          ) : (
+            <>
+              <div className="leads-toolbar">
+                <input className="leads-search" placeholder="Buscar por nome, negócio, e-mail, WhatsApp…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                  <option value="abertos">Em aberto</option>
+                  <option value="">Todos</option>
+                  {STATUS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="site-list">
+                {filtered.map((t) => {
+                  const last = (t.msgs || [])[t.msgs?.length - 1];
+                  return (
+                    <button type="button" key={t.id} className={"site-item" + (t.novas > 0 ? " unread" : "")} onClick={() => setSelId(t.id)}>
+                      <div className="site-item-top">
+                        <span className={"site-type " + (t.type || "")}>{TYPE_LABEL[t.type] || "Contato"}</span>
+                        <span className={"site-status " + (STATUS_CLASS[t.status] || "st-novo")}>{t.status || "Novo"}</span>
+                        <span className="site-when">{fmtWhen(t.upd)}</span>
+                      </div>
+                      <div className="site-item-title">{t.order?.site || t.biz || t.name}</div>
+                      <div className="site-item-sub">
+                        {t.name}
+                        {t.niche ? ` · ${NICHO[t.niche] || t.niche}` : ""}
+                        {t.order?.plan ? ` · plano ${t.order.plan}` : ""}
+                      </div>
+                      {last && (
+                        <div className="site-item-last">
+                          {last.f === "a" ? "Você: " : last.f === "s" ? "" : ""}
+                          {String(last.t).slice(0, 110)}
+                        </div>
+                      )}
+                      {t.novas > 0 && <span className="site-dot" aria-label="novidade" />}
+                    </button>
+                  );
+                })}
+                {!loading && filtered.length === 0 && (
+                  <p className="muted empty">{threads.length === 0 ? "Nenhum pedido do site ainda. Eles aparecem aqui assim que chegarem." : "Nada com esse filtro."}</p>
+                )}
+              </div>
+            </>
+          )}
         </>
       )}
 

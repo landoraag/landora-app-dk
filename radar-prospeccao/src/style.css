@@ -277,3 +277,51 @@ select option{background:#0f131c;color:var(--ink)}
 /* Tela Hoje: no celular a lista "Quem chamar agora" vem antes dos números. */
 .hoje{display:grid;gap:14px}
 @media (max-width:900px){.hoje>.g2{display:contents}.hoje>.g2>:first-child{order:-1}.hoje>.g4{order:0}.hoje>.g2>:last-child{order:1}}
+
+/* ===================== Celular: mesmo visual do app Landora =====================
+   Preto no fundo, azul só no destaque, branco no que está escolhido. */
+.etitle,.quem,.prox,.plan-call{display:none}
+@media (max-width:900px){
+  :root{--panel:#151c2b;--panel-2:#1c2537;--muted:#a9b2c3;--faint:#a9b2c3;--line:#1f2940;--gradient:#0057ff;--glass:#151c2b;--shadow:none}
+  .embed body{margin:0}
+  .embed main{padding-block:0 28px;padding-left:20px;padding-right:20px}
+  .embed .etitle{display:block;font-size:2.1rem;line-height:1.22;padding-top:6px;margin-bottom:14px}
+  .embed .etabs{gap:8px;margin:0 -20px 16px;padding:0 20px;max-width:none}
+  .embed .etabs a{height:44px;padding:0 16px;border:0;border-radius:22px;background:#151c2b;color:#c3cad8;font-size:.9rem}
+  .embed .etabs a svg{display:none}
+  .embed .etabs a[aria-current="page"]{background:#fff;color:#0a0a0a}
+  .embed .head-hoje{display:none}
+  .card,.lead,.goal{border:0;border-radius:20px}
+  .modal,.drawer{background:#111827;border:0}
+  .btn{min-height:44px;border:0;border-radius:14px;background:var(--panel-2)}
+  .btn.pri{background:#0057ff}
+  .btn.ghost{background:transparent}
+  .chip,.tag,.stage{min-height:40px;padding:0 14px;border:0;background:var(--panel-2);color:#c3cad8;font-size:.86rem}
+  .chip[aria-pressed="true"],.tag[aria-pressed="true"],.stage[aria-pressed="true"]{background:#fff;color:#0a0a0a}
+  input[type=text],input[type=search],input[type=number],input[type=tel],input[type=date],input[type=time],input[type=email],input[type=password],select,textarea{min-height:48px;border-color:transparent;border-radius:14px;background:var(--panel-2);font-size:16px}
+  .eyebrow{letter-spacing:0;text-transform:none;font:600 1.05rem/1.4 var(--f-display);color:var(--ink)}
+  .kpi .n{color:var(--ink)!important}
+  .bars-mini i{background:#4d8bff!important}
+  .bar{height:8px;border:0;background:#25304a}.bar>i{background:#4d8bff}
+
+  /* Hoje: uma empresa em destaque e as próximas em lista */
+  .plano{padding:0!important;background:none!important}
+  .plano-top{display:none}
+  .quem{display:block;padding:18px;border-radius:24px;background:#0057ff;color:#fff}
+  .quem p{margin:0;font-size:.9rem;line-height:1.45;color:#e4ecff}
+  .quem h2{font-size:1.5rem;line-height:1.25;margin:2px 0;overflow-wrap:anywhere}
+  .quem-act{display:flex;gap:10px;margin-top:16px}
+  .quem-act>*{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;border-radius:16px;background:#0a48c4;color:#fff;font:600 .95rem var(--f-body);text-decoration:none;cursor:pointer}
+  .quem-act .w{background:#fff;color:#0a0a0a}.quem-act svg{width:19px;height:19px}
+  .prox{display:flex;align-items:baseline;justify-content:space-between;margin-top:22px}
+  .prox h2{font-size:1.25rem}.prox span{font-size:.9rem;color:var(--muted)}
+  .plano-lista{margin-top:4px!important}
+  .plano-lista .plan-item{grid-template-columns:minmax(0,1fr) auto;gap:12px;min-height:68px;padding:10px 0;border-color:#1a2233}
+  .plano-lista .plan-item:first-child{display:none}
+  .plano-lista .num,.plano-lista .btn{display:none}
+  .plano-lista a[data-open]{display:block;font-size:1rem;font-weight:500!important;padding:2px 0}
+  .plano-lista .faint{font-size:.84rem!important;line-height:1.4}
+  .plano-lista b{color:#8fb2ff!important;font-weight:500}
+  .plan-call{width:44px;height:44px;border-radius:14px;background:#151c2b;color:#fff;display:grid;place-items:center}
+  .plan-call svg{width:20px;height:20px}
+}

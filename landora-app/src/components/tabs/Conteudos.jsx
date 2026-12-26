@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
+import { useUrlAction } from "../Mobile";
 import { useAuth } from "../../context/AuthContext";
 import { uploadFile, uploadImage } from "../../lib/cloudinary";
 import { shrinkImage } from "../../lib/image";
@@ -2094,6 +2095,11 @@ export default function Conteudos() {
     }
   });
   const [openTk, setOpenTk] = useState(null); // vídeo para abrir ao entrar no TikTok
+  const [newPost, setNewPost] = useState(false); // veio do botão + do celular
+  useUrlAction("novo", () => {
+    go("instagram");
+    setNewPost(true);
+  });
   function go(n, id = null) {
     setOpenTk(id);
     setNetwork(n);
@@ -2116,12 +2122,12 @@ export default function Conteudos() {
           </button>
         ))}
       </div>
-      {network === "insights" ? <Insights /> : network === "tiktok" ? <Tiktok initialOpen={openTk} /> : <Instagram onOpenTikTok={(id) => go("tiktok", id)} />}
+      {network === "insights" ? <Insights /> : network === "tiktok" ? <Tiktok initialOpen={openTk} /> : <Instagram onOpenTikTok={(id) => go("tiktok", id)} newPost={newPost} onNewPostOpened={() => setNewPost(false)} />}
     </>
   );
 }
 
-function Instagram({ onOpenTikTok }) {
+function Instagram({ onOpenTikTok, newPost, onNewPostOpened }) {
   const { data: posts, loading } = useCollection("contentPosts", "scheduledAt", "desc");
   const { data: settings } = useCollection("settings");
   const { data: users } = useCollection("users", "createdAt", "asc");
@@ -2138,6 +2144,11 @@ function Instagram({ onOpenTikTok }) {
   const [openId, setOpenId] = useState(null);
   const [editor, setEditor] = useState(null); // null | { post?, date? }
   const [profileOpen, setProfileOpen] = useState(false);
+  useEffect(() => {
+    if (!newPost) return;
+    setEditor({});
+    onNewPostOpened();
+  }, [newPost]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dragging, setDragging] = useState(null);
   const [toast, setToast] = useState(null); // { text, kind, id }
   const [exiting, setExiting] = useState(() => new Set());

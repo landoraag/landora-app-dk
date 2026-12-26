@@ -4,6 +4,9 @@ import { uploadImage } from "../../lib/cloudinary";
 import Avatar from "../Avatar";
 import NotificationSettings from "../NotificationSettings";
 import AccessSettings from "../AccessSettings";
+import Icon from "../Icons";
+import { useMobile } from "../../lib/useMobile";
+import { MHead } from "../Mobile";
 
 // Recorta o centro da imagem em quadrado e reduz, para a foto ficar leve e sem distorcer.
 async function squareAvatar(file, size = 320) {
@@ -21,7 +24,8 @@ async function squareAvatar(file, size = 320) {
 }
 
 export default function Perfil() {
-  const { user, profile, updatePhoto, logout } = useAuth();
+  const { user, profile, access, updatePhoto, logout } = useAuth();
+  const mobile = useMobile();
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -63,6 +67,57 @@ export default function Perfil() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (mobile) {
+    const item = (icon, title, detail, children) => (
+      <details className="m-option">
+        <summary>
+          <span className="m-row-icon">
+            <Icon name={icon} size={21} />
+          </span>
+          <span className="m-row-txt">
+            <b>{title}</b>
+            <span>{detail}</span>
+          </span>
+          <Icon name="chevron" size={18} strokeWidth={2.2} className="m-option-arrow" />
+        </summary>
+        {children}
+      </details>
+    );
+    return (
+      <div>
+        <MHead title="Perfil" sub="Sua conta neste aparelho" />
+        <div className="m-me">
+          <Avatar src={profile?.photoURL} name={profile?.nickname} size={76} />
+          <div>
+            <b>{profile?.nickname}</b>
+            <span>{user?.email}</span>
+          </div>
+        </div>
+        <input ref={inputRef} type="file" accept="image/*" hidden onChange={onPick} />
+        <div className="m-actions">
+          <button type="button" className="blue" disabled={busy} onClick={() => inputRef.current?.click()}>
+            <Icon name="camera" size={19} /> {busy ? "Enviando…" : profile?.photoURL ? "Trocar foto" : "Escolher foto"}
+          </button>
+          {profile?.photoURL && (
+            <button type="button" disabled={busy} onClick={removePhoto}>
+              Remover foto
+            </button>
+          )}
+        </div>
+        {msg && <p className="profile-ok">{msg}</p>}
+        {err && <p className="auth-error">{err}</p>}
+        <div className="m-options">
+          {item("bell", "Avisos no celular", "Mensagens, tarefas, leads e vendas", <NotificationSettings />)}
+          {item("lock", "Acesso ao app", access === "member" ? "Protegido, só os e-mails liberados" : "Aberto, toque para proteger", <AccessSettings />)}
+        </div>
+        <button type="button" className="m-wide-btn danger" onClick={logout}>
+          <Icon name="logout" size={19} /> Sair da conta
+        </button>
+        <p className="m-note">Ao sair, os dados guardados neste aparelho são apagados.</p>
+      </div>
+    );
   }
 
   return (

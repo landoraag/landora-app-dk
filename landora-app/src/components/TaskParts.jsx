@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { useAuth } from "../context/AuthContext";
 import { formatDate } from "../lib/format";
-import { EMPTY_TASK, PRIORITIES, TASK_STATUS, isOverdue, priorityOf, statusLabel } from "../lib/tasks";
+import { EMPTY_TASK, PRIORITIES, TASK_STATUS, isOverdue, priorityOf, statusLabel, taskWhen } from "../lib/tasks";
 import { notify } from "../lib/push";
+import { useMobile } from "../lib/useMobile";
+import Icon from "./Icons";
 
 // Marca/desmarca uma tarefa como feita.
 export async function toggleTaskDone(task) {
@@ -26,6 +29,31 @@ export function TaskItem({ task, onOpen, onGoPage, showPage = true }) {
   const pr = priorityOf(task.priority);
   const done = task.status === "done";
   const late = isOverdue(task);
+  const mobile = useMobile();
+  if (mobile) {
+    return (
+      <div className={"m-task" + (done ? " done" : "")}>
+        <button
+          type="button"
+          className="m-task-check"
+          onClick={() => toggleTaskDone(task)}
+          aria-pressed={done}
+          aria-label={`${done ? "Marcar como não feita" : "Marcar como feita"}: ${task.title}`}
+        >
+          <span>
+            <Icon name="check" size={15} strokeWidth={3.4} />
+          </span>
+        </button>
+        <button type="button" className="m-task-txt" onClick={() => onOpen?.(task)}>
+          <b>{task.title}</b>
+          <span className={late ? "late" : ""}>
+            {taskWhen(task)}
+            {showPage && task.pageTitle ? `. ${task.pageTitle}` : ""}
+          </span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={"task-item " + pr.cls + (done ? " done" : "")} onClick={() => onOpen?.(task)}>
       <button
@@ -98,6 +126,7 @@ export function TaskFormModal({ task, presetPageId = "", pages = [], onClose }) 
         }
       : { ...EMPTY_TASK, pageId: presetPageId }
   );
+  const mobile = useMobile();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -218,6 +247,11 @@ export function TaskFormModal({ task, presetPageId = "", pages = [], onClose }) 
               ))}
             </select>
           </label>
+          {mobile && task?.pageId && (
+            <Link className="btn-link" to={`/landing-pages?abrir=${task.pageId}`} onClick={onClose}>
+              Abrir a page
+            </Link>
+          )}
 
           <label>
             Detalhes / alterações

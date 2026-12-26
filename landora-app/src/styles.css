@@ -1308,47 +1308,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 
 /* ---------- Celular: barra do topo, menu ☰ e menu de baixo com 4 abas ---------- */
 :root { --top-bar-h: 56px; }
-.mobile-topbar, .drawer, .drawer-backdrop { display: none; }
 .mobile-profile-row { display: none !important; }
 @media (max-width: 899px) {
-  .mobile-topbar {
-    display: flex; align-items: center; gap: 12px;
-    position: fixed; top: 0; left: 0; right: 0; z-index: 30;
-    height: calc(var(--top-bar-h) + env(safe-area-inset-top, 0px));
-    padding: env(safe-area-inset-top, 0px) 14px 0 8px;
-    background: rgba(10,10,10,0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar-menu { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: none; border: none; color: var(--text); cursor: pointer; }
-  .topbar-menu:active { background: rgba(255,255,255,0.08); }
-  /* bolinha azul: a aba aberta está dentro do menu ☰ */
-  .topbar-menu.has-active::after { content: ""; position: absolute; top: 9px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue-light); box-shadow: 0 0 8px var(--blue-light); }
-  .topbar-logo { height: 22px; width: auto; }
-  .topbar-page { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: var(--gray-soft); }
-
-  .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.6); opacity: 0; pointer-events: none; transition: opacity .2s; }
-  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
-  .drawer {
-    display: flex; flex-direction: column; gap: 4px;
-    position: fixed; top: 0; bottom: 0; left: 0; z-index: 61; width: min(300px, 84vw);
-    padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
-    background: #0f131c; border-right: 1px solid var(--border); box-shadow: 12px 0 40px rgba(0,0,0,0.5);
-    transform: translateX(-102%); transition: transform .22s ease; overflow-y: auto;
-  }
-  .drawer.open { transform: translateX(0); }
-  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 14px; }
-  .drawer-head img { height: 26px; width: auto; }
-  .drawer-close { display: inline-flex; background: none; border: none; color: var(--gray-soft); padding: 8px; border-radius: 10px; cursor: pointer; }
-  .drawer-section { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray-soft); padding: 8px 10px 6px; }
-  .drawer-link { display: flex; align-items: center; gap: 14px; padding: 13px 12px; border-radius: 12px; color: var(--text); text-decoration: none; font-size: 1rem; font-weight: 500; }
-  .drawer-link svg { color: var(--gray-soft); }
-  .drawer-link:active { background: rgba(255,255,255,0.06); }
-  .drawer-link.active { background: rgba(0,87,255,0.16); color: #7fa8ff; font-weight: 600; }
-  .drawer-link.active svg { color: #7fa8ff; }
-  .drawer-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
-  .drawer-user { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; color: var(--text); text-decoration: none; font-weight: 600; }
-  .drawer-logout { display: flex; align-items: center; gap: 10px; background: none; border: none; color: var(--red); font-size: 0.9rem; padding: 10px; cursor: pointer; text-align: left; }
-
   /* conteúdo começa abaixo da barra do topo e termina acima do menu de baixo */
   .content { padding-top: calc(var(--top-bar-h) + env(safe-area-inset-top, 0px) + 16px); padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 24px); }
 
@@ -1453,7 +1414,6 @@ html, body { overscroll-behavior-y: none; }
 .home-call-avatars { display: inline-flex; }
 .home-call-avatars > * { margin-left: -6px; box-shadow: 0 0 0 2px #0f131c; border-radius: 50%; }
 .home-call-n { font-size: 0.72rem; font-weight: 700; color: var(--green); }
-.topbar-logo-link { display: inline-flex; }
 
 /* =====================================================================
    Visual padronizado (mesmo estilo de Financeiro/Vendas/Início) para
@@ -1579,7 +1539,7 @@ html.has-pseudo-fs, html.has-pseudo-fs body { overflow: hidden !important; }
 /* No celular o chat fica numa "camada" própria (abaixo das barras do app); em tela cheia ela sobe
    para cima de tudo e as barras somem. */
 html.has-pseudo-fs .chat-shell { z-index: 9000 !important; }
-html.has-pseudo-fs .bottom-nav, html.has-pseudo-fs .mobile-topbar, html.has-pseudo-fs .call-bar { display: none !important; }
+html.has-pseudo-fs .bottom-nav, html.has-pseudo-fs .m-topbar, html.has-pseudo-fs .call-bar { display: none !important; }
 
 /* ---------- Animação de troca de tela ----------
    A tela nova entra subindo de leve e aparecendo. Termina sem "transform" nenhum, para não
@@ -1612,7 +1572,7 @@ html.has-pseudo-fs .bottom-nav, html.has-pseudo-fs .mobile-topbar, html.has-pseu
    Menus fixos (lateral, topo, de baixo) ficam parados durante a troca. */
 html { background-color: var(--black, #0a0a0a); }
 .sidebar { view-transition-name: app-sidebar; }
-.mobile-topbar { view-transition-name: app-topbar; }
+.m-topbar { view-transition-name: app-topbar; }
 .bottom-nav { view-transition-name: app-bottomnav; }
 ::view-transition-group(app-sidebar), ::view-transition-group(app-topbar), ::view-transition-group(app-bottomnav) { animation-duration: .25s; }
 ::view-transition-old(root) { animation: vt-out .2s cubic-bezier(.4,0,1,1) both; }
@@ -1629,72 +1589,7 @@ html { background-color: var(--black, #0a0a0a); }
 .page-anim { animation: page-in .45s cubic-bezier(.16,.84,.3,1) backwards; }
 .page-anim.no-slide { animation: page-fade .32s ease backwards; }
 
-/* ---------- Menu ☰ do celular: abre deslizando com "mola", fundo desfocado e itens em sequência ---------- */
-@media (max-width: 899px) {
-  .drawer-backdrop {
-    background: rgba(3,6,14,0.55);
-    backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px);
-    transition: opacity .32s ease, backdrop-filter .32s ease, -webkit-backdrop-filter .32s ease;
-  }
-  .drawer-backdrop.open { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  .drawer {
-    transform: translateX(-104%);
-    transition: transform .3s cubic-bezier(.55,0,.85,.35), box-shadow .3s;
-    background: linear-gradient(180deg, #111829 0%, #0d111a 55%, #0b0e15 100%);
-    border-right: 1px solid rgba(0,87,255,0.25);
-    border-radius: 0 22px 22px 0;
-    box-shadow: none;
-    /* começa um pouco antes da borda: o "quique" da mola não mostra um vão do lado esquerdo */
-    left: -24px; width: calc(min(300px, 84vw) + 24px); padding-left: 38px;
-  }
-  .drawer::after { /* fio de luz azul na borda */
-    content: ""; position: absolute; top: 12%; bottom: 12%; right: -1px; width: 2px; border-radius: 2px;
-    background: linear-gradient(180deg, transparent, var(--blue-light, #3b82f6), transparent);
-    opacity: 0; transition: opacity .4s .2s;
-  }
-  .drawer.open {
-    transform: translateX(0);
-    transition: transform .5s cubic-bezier(.22,1.12,.36,1), box-shadow .5s;
-    box-shadow: 18px 0 60px rgba(0,0,0,0.6), 0 0 40px rgba(0,87,255,0.12);
-  }
-  .drawer.open::after { opacity: .9; }
-
-  /* itens entram um depois do outro */
-  .drawer-head, .drawer-section, .drawer-link, .drawer-foot {
-    opacity: 0; transform: translateX(-22px);
-    transition: opacity .18s ease, transform .18s ease;
-  }
-  .drawer.open .drawer-head, .drawer.open .drawer-section, .drawer.open .drawer-link, .drawer.open .drawer-foot {
-    opacity: 1; transform: none;
-    transition: opacity .38s ease, transform .5s cubic-bezier(.22,1.2,.36,1), background .15s;
-    transition-delay: calc(90ms + var(--i, 0) * 38ms);
-  }
-  .drawer.open .drawer-head { transition-delay: 60ms; }
-  .drawer-link { position: relative; }
-  .drawer-link.active { background: linear-gradient(90deg, rgba(0,87,255,0.28), rgba(0,87,255,0.06)); }
-  .drawer-link.active::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--blue-light, #3b82f6); box-shadow: 0 0 10px var(--blue-light, #3b82f6); }
-  .drawer-close { transition: transform .35s cubic-bezier(.22,1.2,.36,1), background .15s; }
-  .drawer.open .drawer-close { transform: rotate(90deg); transition-delay: .15s; }
-
-  /* Menu parado: não arrasta para os lados e as abas se ajustam à altura da tela.
-     Só rola para baixo em celular muito pequeno, para nenhuma aba ficar inacessível. */
-  .drawer { gap: 2px; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
-  .drawer::after { right: 0; }
-  .drawer-backdrop.open { touch-action: none; }
-  .drawer-head { flex: none; padding-bottom: 6px; }
-  .drawer-section { flex: none; padding: 4px 10px; }
-  .drawer-link { flex: 1 1 48px; min-height: 36px; max-height: 50px; padding-top: 0; padding-bottom: 0; }
-  .drawer-foot { flex: none; flex-direction: row; align-items: center; justify-content: space-between; padding-top: 8px; }
-  .drawer-user { min-width: 0; padding: 6px 10px; }
-  .drawer-user span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .drawer-logout { flex: none; }
-
-  /* botão ☰: afunda ao tocar */
-  .topbar-menu { transition: transform .15s ease, background .15s; }
-  .topbar-menu:active { transform: scale(.88); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .drawer, .drawer.open, .drawer *, .drawer-backdrop { transition-duration: .01ms !important; transition-delay: 0s !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }
 

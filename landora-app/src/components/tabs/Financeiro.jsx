@@ -6,6 +6,9 @@ import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate, addDays, todayISO } from "../../lib/format";
 import { cycleTotals as calcCycleTotals, dayOf, getCyclesRange, nextChargeDate } from "../../lib/finance";
 import { downloadXlsx } from "../../lib/xlsx";
+import { useMobile } from "../../lib/useMobile";
+import { MBar, MBlue, MEmpty, MHead, MRow, MSection, useUrlAction } from "../Mobile";
+import Icon from "../Icons";
 import { C, ChartCard, GlassTooltip, LegendRows, RingGauge, StatCard, axisProps, shortMoney } from "../charts/ChartKit";
 
 // Todos os dias de um ciclo (do início até o dia anterior ao próximo corte).
@@ -39,6 +42,10 @@ export default function Financeiro() {
   const EMPTY_ENTRY = () => ({ type: "entrada", value: "", date: todayISO(), description: "" });
   const [form, setForm] = useState(EMPTY_ENTRY);
   const [editingId, setEditingId] = useState(null); // lançamento sendo editado (null = novo)
+
+  const mobile = useMobile();
+  const [chartsOpen, setChartsOpen] = useState(false); // celular
+  useUrlAction("novo", openNewEntry);
 
   function openNewEntry() {
     setEditingId(null);
@@ -133,6 +140,11 @@ export default function Financeiro() {
   const spentPct = current.entradasTotal > 0 ? (current.saidas / current.entradasTotal) * 100 : 0;
   const activeSubs = subscriptions.filter((s) => s.active);
 
+  const cycleIndex = cycles.findIndex((c) => c.key === activeCycle.key);
+  const cycleEntries = entries.filter((e) => e.date >= activeCycle.start && e.date < activeCycle.end);
+  const [cy, cm] = activeCycle.key.split("-").map(Number);
+  const cycleName = new Date(cy, cm - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(" de ", " ");
+
   function pageTitle(id) { return pages.find((p) => p.id === id)?.title || "—"; }
   function clientName(id) { return clients.find((c) => c.id === id)?.name || "—"; }
 
@@ -205,51 +217,20 @@ export default function Financeiro() {
     ]);
   }
 
-  return (
-    <div>
-      <header className="content-header row">
-        <div>
-          <h2>Financeiro</h2>
-          <p className="muted">Ciclo mensal com dia de corte customizável.</p>
-        </div>
-        <div className="row-actions">
-          <button className="btn btn-ghost" onClick={exportExcel} title="Baixa uma planilha com resumo, lançamentos, vendas, assinaturas e clientes">
-            ⬇ Exportar Excel
-          </button>
-          <button className="btn btn-gradient" onClick={openNewEntry}>+ Lançamento</button>
-        </div>
-      </header>
-
-      <div className="inline-form">
-        <label>
-          Dia de corte do ciclo
-          <select value={resetDayDraft} onChange={(e) => setResetDayDraft(e.target.value)}>
-            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Dia {d}</option>)}
-          </select>
-        </label>
-        <button className="btn btn-ghost" onClick={saveResetDay}>Salvar dia de corte</button>
-        <span className="muted">Ciclo atual: {activeCycle.label} ({formatDate(activeCycle.start)} até o dia anterior a {formatDate(activeCycle.end)})</span>
-      </div>
-
-      <div className="filter-row">
-        {cycles.map((c) => (
-          <button key={c.key} className={"period-tab" + (c.key === activeCycle.key ? " active" : "")} onClick={() => setSelectedCycleKey(c.key)}>
-            {c.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="kpi-row">
-        <StatCard label="Entrou" value={formatBRL(current.entradasTotal)} accent={C.a} tone="tone-a" sub={`Implantações ${formatBRL(current.implant)}`} />
-        <StatCard label="Saiu" value={formatBRL(current.saidas)} accent={C.b} tone="tone-b" />
-        <StatCard label="Assinaturas" value={formatBRL(current.assinaturas)} accent={C.brand} sub={`Entradas manuais ${formatBRL(current.manualIn)}`} />
-        <StatCard
-          label={`Saldo do ciclo ${activeCycle.label}`}
-          value={formatBRL(current.saldo)}
-          tone={current.saldo >= 0 ? "" : "negative"}
-        />
-      </div>
-
+  const resetForm = (
+    <div className="inline-form">
+      <label>
+        Dia de corte do ciclo
+        <select value={resetDayDraft} onChange={(e) => setResetDayDraft(e.target.value)}>
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Dia {d}</option>)}
+        </select>
+      </label>
+      <button className="btn btn-ghost" onClick={saveResetDay}>Salvar dia de corte</button>
+      <span className="muted">Ciclo atual: {activeCycle.label} ({formatDate(activeCycle.start)} até o dia anterior a {formatDate(activeCycle.end)})</span>
+    </div>
+  );
+  const charts = (
+    <>
       <div className="dash-grid">
         <ChartCard
           title={daily ? "Movimento por dia" : "Acumulado do ciclo"}
@@ -340,53 +321,181 @@ export default function Financeiro() {
           ]}
         />
       </ChartCard>
+    </>
+  );
 
-      <h3 className="section-title">Assinaturas recorrentes ativas</h3>
-      <div className="table-card">
-        <table className="ledger-table">
-          <thead>
-            <tr><th>Cliente</th><th>Landing page</th><th className="num">Valor mensal</th><th>Dia do pagamento</th><th>1ª mensalidade</th><th>Próximo pagamento</th><th></th></tr>
-          </thead>
-          <tbody>
+  return (
+    <div>
+      {mobile ? (
+        <>
+          <MHead
+            title="Financeiro"
+            sub={`De ${formatDate(activeCycle.start)} a ${formatDate(addDays(activeCycle.end, -1))}`}
+            action={
+              <button type="button" className="m-top-text" onClick={exportExcel}>
+                Exportar Excel
+              </button>
+            }
+          />
+          <MBlue>
+            <div className="m-cycle">
+              <button type="button" disabled={cycleIndex <= 0} onClick={() => setSelectedCycleKey(cycles[cycleIndex - 1].key)} aria-label="Mês anterior">
+                <Icon name="chevron" size={20} strokeWidth={2.2} />
+              </button>
+              <span>{cycleName}</span>
+              <button type="button" className="next" disabled={cycleIndex >= cycles.length - 1} onClick={() => setSelectedCycleKey(cycles[cycleIndex + 1].key)} aria-label="Próximo mês">
+                <Icon name="chevron" size={20} strokeWidth={2.2} />
+              </button>
+            </div>
+            <div className="m-big">{formatBRL(current.saldo)}</div>
+            <p>{cycleIndex === cycles.length - 1 ? "Saldo do mês até agora" : "Saldo do mês"}</p>
+          </MBlue>
+          <div className="m-inout">
+            <div>
+              <span>Entrou</span>
+              <b>{formatBRL(current.entradasTotal)}</b>
+              <MBar pct={(current.entradasTotal / Math.max(1, current.entradasTotal, current.saidas)) * 100} />
+              <small>
+                {[
+                  [current.implant, "de implantações"],
+                  [current.assinaturas, "de assinaturas"],
+                  [current.manualIn, "de entradas avulsas"],
+                ]
+                  .filter(([v]) => v > 0)
+                  .map(([v, l]) => `${formatBRL(v)} ${l}`)
+                  .join(", ") || "Nenhuma entrada ainda"}
+              </small>
+            </div>
+            <div>
+              <span>Saiu</span>
+              <b>{formatBRL(current.saidas)}</b>
+              <MBar tone="white" pct={(current.saidas / Math.max(1, current.entradasTotal, current.saidas)) * 100} />
+              {current.entradasTotal > 0 && <small>{Math.round(spentPct)}% do que entrou</small>}
+            </div>
+          </div>
+          <MSection title="Lançamentos">
+            {cycleEntries.map((e) => (
+              <MRow
+                key={e.id}
+                title={e.description || (e.source === "implantacao" ? "Implantação" : e.type === "entrada" ? "Entrada" : "Saída")}
+                detail={`${e.source === "implantacao" ? "Veio da venda" : e.type === "entrada" ? "Entrada" : "Saída"}, ${formatDate(e.date)}`}
+                onClick={e.source === "implantacao" ? undefined : () => openEditEntry(e)}
+                right={<b className={"m-val " + (e.type === "entrada" ? "in" : "")}>{`${e.type === "entrada" ? "+" : "−"} ${formatBRL(e.value)}`}</b>}
+              />
+            ))}
+            {cycleEntries.length === 0 && <MEmpty>Nenhum lançamento neste mês.</MEmpty>}
+          </MSection>
+          <MSection title="Mensalidades ativas">
             {activeSubs.map((s) => (
-              <tr key={s.id}>
-                <td>{clientName(s.clientId)}</td>
-                <td>{pageTitle(s.landingPageId)}</td>
-                <td className="num mono">{formatBRL(s.value)}</td>
-                <td>todo dia {s.billingDay || dayOf(s.startDate)}</td>
-                <td>{formatDate(s.startDate)}</td>
-                <td>{formatDate(nextChargeDate(s)) || "—"}</td>
-                <td><button className="btn-link danger" onClick={() => deactivateSubscription(s)}>desativar</button></td>
-              </tr>
+              <div key={s.id} className="m-sale">
+                <MRow
+                  title={clientName(s.clientId)}
+                  detail={`${pageTitle(s.landingPageId)}. Todo dia ${s.billingDay || dayOf(s.startDate)}, próximo em ${formatDate(nextChargeDate(s)) || "—"}`}
+                  right={<b className="m-val">{formatBRL(s.value)}</b>}
+                />
+                <button type="button" className="m-sale-sub danger" onClick={() => deactivateSubscription(s)}>
+                  Desativar mensalidade
+                </button>
+              </div>
             ))}
-            {activeSubs.length === 0 && <tr><td colSpan={7} className="muted empty">Nenhuma assinatura ativa.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+            {activeSubs.length === 0 && <MEmpty>Nenhuma mensalidade ativa.</MEmpty>}
+          </MSection>
+          <button type="button" className="m-wide-btn" onClick={() => setChartsOpen((v) => !v)} aria-expanded={chartsOpen}>
+            {chartsOpen ? "Esconder gráficos e ajustes" : "Ver gráficos e dia de corte"}
+          </button>
+          {chartsOpen && (
+            <div className="m-extra">
+              {charts}
+              {resetForm}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <header className="content-header row">
+            <div>
+              <h2>Financeiro</h2>
+              <p className="muted">Ciclo mensal com dia de corte customizável.</p>
+            </div>
+            <div className="row-actions">
+              <button className="btn btn-ghost" onClick={exportExcel} title="Baixa uma planilha com resumo, lançamentos, vendas, assinaturas e clientes">
+                ⬇ Exportar Excel
+              </button>
+              <button className="btn btn-gradient" onClick={openNewEntry}>+ Lançamento</button>
+            </div>
+          </header>
 
-      <h3 className="section-title">Lançamentos do ciclo</h3>
-      <div className="table-card">
-        <table className="ledger-table">
-          <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th className="num">Valor</th><th></th></tr></thead>
-          <tbody>
-            {entries.filter((e) => e.date >= activeCycle.start && e.date < activeCycle.end).map((e) => (
-              <tr key={e.id}>
-                <td>{formatDate(e.date)}</td>
-                <td>{e.type === "entrada" ? "Entrada" : "Saída"}</td>
-                <td className="muted">{e.description || (e.source === "implantacao" ? "Implantação (automático)" : "—")}</td>
-                <td className={"num mono " + (e.type === "entrada" ? "positive" : "negative")}>{e.type === "entrada" ? "+" : "−"} {formatBRL(e.value)}</td>
-                <td className="num">
-                  {e.source === "implantacao" ? (
-                    <span className="muted" title="Vem da venda (aba Vendas)">automático</span>
-                  ) : (
-                    <button className="btn-link" onClick={() => openEditEntry(e)}>editar</button>
-                  )}
-                </td>
-              </tr>
+          {resetForm}
+
+          <div className="filter-row">
+            {cycles.map((c) => (
+              <button key={c.key} className={"period-tab" + (c.key === activeCycle.key ? " active" : "")} onClick={() => setSelectedCycleKey(c.key)}>
+                {c.label}
+              </button>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          <div className="kpi-row">
+            <StatCard label="Entrou" value={formatBRL(current.entradasTotal)} accent={C.a} tone="tone-a" sub={`Implantações ${formatBRL(current.implant)}`} />
+            <StatCard label="Saiu" value={formatBRL(current.saidas)} accent={C.b} tone="tone-b" />
+            <StatCard label="Assinaturas" value={formatBRL(current.assinaturas)} accent={C.brand} sub={`Entradas manuais ${formatBRL(current.manualIn)}`} />
+            <StatCard
+              label={`Saldo do ciclo ${activeCycle.label}`}
+              value={formatBRL(current.saldo)}
+              tone={current.saldo >= 0 ? "" : "negative"}
+            />
+          </div>
+
+          {charts}
+
+          <h3 className="section-title">Assinaturas recorrentes ativas</h3>
+          <div className="table-card">
+            <table className="ledger-table">
+              <thead>
+                <tr><th>Cliente</th><th>Landing page</th><th className="num">Valor mensal</th><th>Dia do pagamento</th><th>1ª mensalidade</th><th>Próximo pagamento</th><th></th></tr>
+              </thead>
+              <tbody>
+                {activeSubs.map((s) => (
+                  <tr key={s.id}>
+                    <td>{clientName(s.clientId)}</td>
+                    <td>{pageTitle(s.landingPageId)}</td>
+                    <td className="num mono">{formatBRL(s.value)}</td>
+                    <td>todo dia {s.billingDay || dayOf(s.startDate)}</td>
+                    <td>{formatDate(s.startDate)}</td>
+                    <td>{formatDate(nextChargeDate(s)) || "—"}</td>
+                    <td><button className="btn-link danger" onClick={() => deactivateSubscription(s)}>desativar</button></td>
+                  </tr>
+                ))}
+                {activeSubs.length === 0 && <tr><td colSpan={7} className="muted empty">Nenhuma assinatura ativa.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 className="section-title">Lançamentos do ciclo</h3>
+          <div className="table-card">
+            <table className="ledger-table">
+              <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th className="num">Valor</th><th></th></tr></thead>
+              <tbody>
+                {cycleEntries.map((e) => (
+                  <tr key={e.id}>
+                    <td>{formatDate(e.date)}</td>
+                    <td>{e.type === "entrada" ? "Entrada" : "Saída"}</td>
+                    <td className="muted">{e.description || (e.source === "implantacao" ? "Implantação (automático)" : "—")}</td>
+                    <td className={"num mono " + (e.type === "entrada" ? "positive" : "negative")}>{e.type === "entrada" ? "+" : "−"} {formatBRL(e.value)}</td>
+                    <td className="num">
+                      {e.source === "implantacao" ? (
+                        <span className="muted" title="Vem da venda (aba Vendas)">automático</span>
+                      ) : (
+                        <button className="btn-link" onClick={() => openEditEntry(e)}>editar</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {showForm && (
         <div className="modal-backdrop" onClick={closeForm}>

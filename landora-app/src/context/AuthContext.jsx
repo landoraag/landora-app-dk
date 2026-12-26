@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { clearCollectionCache } from "../lib/useCollection";
+import { clearLocalCache, openLocalCache, saveProfile } from "../lib/localCache";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -39,20 +40,33 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
       if (u) {
+        // Já entrou antes neste aparelho: abre na hora com o que está guardado e confere o acesso
+        // em seguida (quem protege os dados são as regras do Firestore).
+        const saved = await openLocalCache(u.uid);
+        setUser(u);
+        if (saved) {
+          setProfile(saved);
+          setLoading(false);
+        }
         const acc = await checkAccess();
         if (acc === "denied") {
+          clearCollectionCache();
+          await clearLocalCache();
           setProfile({ nickname: u.displayName || u.email, email: u.email });
         } else {
           try {
             const snap = await getDoc(doc(db, "users", u.uid));
-            setProfile(snap.exists() ? snap.data() : { nickname: u.email });
+            const next = snap.exists() ? snap.data() : { nickname: u.email };
+            setProfile(next);
+            saveProfile(u.uid, next);
           } catch {
-            setProfile({ nickname: u.displayName || u.email, email: u.email });
+            if (!saved) setProfile({ nickname: u.displayName || u.email, email: u.email });
           }
         }
       } else {
+        setUser(null);
+        clearLocalCache();
         setProfile(null);
         setAccess("open");
       }
@@ -101,6 +115,7 @@ export function AuthProvider({ children }) {
 
   async function logout() {
     clearCollectionCache(); // desliga as listas guardadas antes de sair (evita erro de permissão)
+    await clearLocalCache(); // e apaga a cópia deste aparelho
     await signOut(auth);
   }
 

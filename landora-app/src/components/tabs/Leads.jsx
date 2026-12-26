@@ -7,6 +7,8 @@ import { uploadImage } from "../../lib/cloudinary";
 import { notify } from "../../lib/push";
 import { SEM_POST, formatMoney, funnelOf, moneyInput, parseMoney, syncFunnel } from "../../lib/leads";
 import { queueStatus, shortDate } from "../../lib/content";
+import { useMobile } from "../../lib/useMobile";
+import { MChips, MEmpty, MHead, MIconLink, MRow, MSearch, telLink, useUrlAction } from "../Mobile";
 
 const STATUS = ["Novo", "Em contato", "Proposta", "Fechado", "Perdido"];
 const STATUS_CLASS = {
@@ -209,71 +211,128 @@ export default function Leads() {
     setForm({ ...form, originPostId: id, originPostTitle: post ? postName(post) : id === form.originPostId ? form.originPostTitle : "" });
   }
 
+  const mobile = useMobile();
+  useUrlAction("novo", openNew);
+  useUrlAction("abrir", (id) => setView(leads.find((l) => l.id === id) || null), leads.length > 0);
+  const byStatus = useMemo(() => {
+    const c = {};
+    leads.forEach((l) => (c[l.status || "Novo"] = (c[l.status || "Novo"] || 0) + 1));
+    return c;
+  }, [leads]);
+
   const funnel = view ? funnelOf(view) : null;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   return (
     <div>
-      <header className="content-header leads-head">
-        <div>
-          <h2>Leads</h2>
-          <p className="muted">Empresas que você pretende atender, com contato e fotos.</p>
-        </div>
-        <button className="btn btn-gradient" onClick={openNew}>
-          + Novo lead
-        </button>
-      </header>
-
-      <div className="leads-toolbar">
-        <input
-          className="leads-search"
-          placeholder="Buscar por nome, empresa, telefone, CNPJ, endereço…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select value={industryFilter} onChange={(e) => setIndustryFilter(e.target.value)}>
-          <option value="">Todos os ramos</option>
-          {industries.map((i) => (
-            <option key={i} value={i}>
-              {i}
-            </option>
+      {mobile ? (
+        <>
+          <MHead
+            title="Leads"
+            sub={`${leads.length} ${leads.length === 1 ? "empresa" : "empresas"}${byStatus.Novo ? `, ${byStatus.Novo} ${byStatus.Novo === 1 ? "nova" : "novas"}` : ""}`}
+            action={
+              industries.length > 0 && (
+                <select className="m-top-select" value={industryFilter} onChange={(e) => setIndustryFilter(e.target.value)} aria-label="Filtrar por ramo">
+                  <option value="">Todos os ramos</option>
+                  {industries.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
+              )
+            }
+          />
+          <MSearch value={search} onChange={setSearch} placeholder="Nome, empresa ou telefone" />
+          <MChips
+            label="Status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[{ key: "", label: "Todos" }, ...STATUS.map((s) => ({ key: s, label: s, n: byStatus[s] }))]}
+          />
+          {filtered.map((l) => (
+            <MRow
+              key={l.id}
+              avatar={l.company || l.name}
+              src={l.logoUrl || l.photoUrl}
+              title={l.company || l.name}
+              detail={
+                <>
+                  {[l.industry, l.company && l.name].filter(Boolean).join(", ")}
+                  {(l.industry || (l.company && l.name)) && ". "}
+                  <em className={(l.status || "Novo") === "Novo" ? "new" : ""}>{l.status || "Novo"}</em>
+                </>
+              }
+              onClick={() => setView(l)}
+              right={telLink(l.phone) && <MIconLink icon="phone" href={telLink(l.phone)} label={`Ligar para ${l.company || l.name}`} />}
+            />
           ))}
-        </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">Todos os status</option>
-          {STATUS.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <p className="muted leads-count">
-        {filtered.length} {filtered.length === 1 ? "lead" : "leads"}
-        {filtered.length !== leads.length ? ` de ${leads.length}` : ""}
-      </p>
-
-      <div className="leads-grid">
-        {filtered.map((l) => (
-          <div key={l.id} className="lead-card" onClick={() => setView(l)}>
-            <div className="lead-cover">
-              {l.photoUrl ? <img src={l.photoUrl} alt="" /> : <span className="muted">sem foto</span>}
-              <span className={"lead-status " + (STATUS_CLASS[l.status] || "st-novo")}>{l.status || "Novo"}</span>
-              {l.logoUrl && <img className="lead-logo" src={l.logoUrl} alt="" />}
+          {filtered.length === 0 && <MEmpty>{leads.length === 0 ? "Nenhum lead ainda. Toque no + para cadastrar o primeiro." : "Nenhum lead com esse filtro."}</MEmpty>}
+        </>
+      ) : (
+        <>
+          <header className="content-header leads-head">
+            <div>
+              <h2>Leads</h2>
+              <p className="muted">Empresas que você pretende atender, com contato e fotos.</p>
             </div>
-            <div className="lead-body">
-              <div className="lead-company">{l.company || l.name}</div>
-              {l.company && l.name && <div className="lead-name">{l.name}</div>}
-              <div className="lead-meta">{[l.industry, l.phone].filter(Boolean).join(" · ") || "—"}</div>
-            </div>
+            <button className="btn btn-gradient" onClick={openNew}>
+              + Novo lead
+            </button>
+          </header>
+
+          <div className="leads-toolbar">
+            <input
+              className="leads-search"
+              placeholder="Buscar por nome, empresa, telefone, CNPJ, endereço…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select value={industryFilter} onChange={(e) => setIndustryFilter(e.target.value)}>
+              <option value="">Todos os ramos</option>
+              {industries.map((i) => (
+                <option key={i} value={i}>
+                  {i}
+                </option>
+              ))}
+            </select>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Todos os status</option>
+              {STATUS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
           </div>
-        ))}
-        {filtered.length === 0 && (
-          <p className="muted empty">{leads.length === 0 ? "Nenhum lead cadastrado ainda." : "Nenhum lead com esse filtro."}</p>
-        )}
-      </div>
+
+          <p className="muted leads-count">
+            {filtered.length} {filtered.length === 1 ? "lead" : "leads"}
+            {filtered.length !== leads.length ? ` de ${leads.length}` : ""}
+          </p>
+
+          <div className="leads-grid">
+            {filtered.map((l) => (
+              <div key={l.id} className="lead-card" onClick={() => setView(l)}>
+                <div className="lead-cover">
+                  {l.photoUrl ? <img src={l.photoUrl} alt="" /> : <span className="muted">sem foto</span>}
+                  <span className={"lead-status " + (STATUS_CLASS[l.status] || "st-novo")}>{l.status || "Novo"}</span>
+                  {l.logoUrl && <img className="lead-logo" src={l.logoUrl} alt="" />}
+                </div>
+                <div className="lead-body">
+                  <div className="lead-company">{l.company || l.name}</div>
+                  {l.company && l.name && <div className="lead-name">{l.name}</div>}
+                  <div className="lead-meta">{[l.industry, l.phone].filter(Boolean).join(" · ") || "—"}</div>
+                </div>
+              </div>
+            ))}
+            {filtered.length === 0 && (
+              <p className="muted empty">{leads.length === 0 ? "Nenhum lead cadastrado ainda." : "Nenhum lead com esse filtro."}</p>
+            )}
+          </div>
+        </>
+      )}
 
       {/* ---------- Detalhes ---------- */}
       {view && (
@@ -325,6 +384,11 @@ export default function Leads() {
             </dl>
 
             <div className="modal-actions wrap">
+              {mobile && telLink(view.phone) && (
+                <a className="btn btn-gradient" href={telLink(view.phone)}>
+                  Ligar
+                </a>
+              )}
               {whatsappLink(view.phone) && (
                 <a className="btn btn-ghost" href={whatsappLink(view.phone)} target="_blank" rel="noreferrer">
                   WhatsApp

@@ -9,6 +9,9 @@ import { addDays, formatBRL, formatDate, matchesRange, todayISO } from "../../li
 import { notify } from "../../lib/push";
 import { SUB_MODES, dayOf, firstChargeDate, subscriptionSummary } from "../../lib/finance";
 import { C, ChartCard, GlassTooltip, LegendRows, StatCard, axisProps, makeStackShape, shortMoney } from "../charts/ChartKit";
+import Icon from "../Icons";
+import { useMobile } from "../../lib/useMobile";
+import { MBars, MChips, MEmpty, MHead, MRow, MSection, useUrlAction } from "../Mobile";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_FULL = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -147,6 +150,12 @@ export default function Vendas() {
     return { implantation, subscription, total: implantation + subscription };
   }, [filtered, sales, range, customStart, customEnd]);
 
+  const mobile = useMobile();
+  useUrlAction("novo", () => {
+    setForm(EMPTY_FORM());
+    setShowForm(true);
+  });
+
   function pageOf(id) { return pages.find((p) => p.id === id); }
   function clientOf(id) { return clients.find((c) => c.id === id); }
 
@@ -241,122 +250,176 @@ export default function Vendas() {
     }
   }
 
+  function editMonthly(s) {
+    setEditSale({ ...s, subscriptionMode: s.subscriptionMode || "junto", billingDay: String(s.billingDay || dayOf(subStartOf(s))) });
+  }
+
   function goToPage(landingPageId) {
     navigate("/landing-pages", { state: { openPageId: landingPageId } });
   }
 
   return (
     <div>
-      <header className="content-header row">
-        <div>
-          <h2>Vendas</h2>
-          <p className="muted">Dashboard de vendas e histórico completo.</p>
-        </div>
-        <button className="btn btn-gradient" onClick={() => { setForm(EMPTY_FORM()); setShowForm(true); }}>+ Nova venda</button>
-      </header>
-
-      <div className="filter-row">
-        {RANGES.map((r) => (
-          <button key={r.key} className={"period-tab" + (range === r.key ? " active" : "")} onClick={() => setRange(r.key)}>
-            {r.label}
-          </button>
-        ))}
-        {range === "custom" && (
-          <>
-            <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-            <span className="muted">até</span>
-            <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-          </>
-        )}
-      </div>
-
-      <div className="kpi-row">
-        <StatCard label="Total no período" value={formatBRL(totals.total)} accent={C.b} tone="tone-b" sub={`${filtered.length} ${filtered.length === 1 ? "venda" : "vendas"}`} />
-        <StatCard label={byMonth ? "Melhor mês" : "Melhor dia"} value={formatBRL(best?.total || 0)} sub={bestLabel} />
-        <StatCard label="Implantações" value={formatBRL(totals.implantation)} accent={C.a} />
-        <StatCard label="Assinaturas" value={formatBRL(totals.subscription)} accent={C.b} />
-      </div>
-
-      <ChartCard title={byMonth ? "Vendas por mês" : "Vendas por dia"}>
-        <div className="chart-box">
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={chartData} barCategoryGap="22%" margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
-              <CartesianGrid stroke={C.grid} vertical={false} />
-              <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" minTickGap={8} />
-              <YAxis {...axisProps} tickFormatter={shortMoney} width={44} />
-              <Tooltip
-                cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                content={
-                  <GlassTooltip
-                    labelFormatter={(l, p) => {
-                      const k = p?.[0]?.payload?.key || "";
-                      return byMonth ? `${MONTHS_FULL[Number(k.slice(5, 7)) - 1]} de ${k.slice(0, 4)}` : formatDate(k);
-                    }}
-                  />
-                }
-              />
-              <Bar dataKey="Implantação" stackId="v" fill={C.a} shape={stackShape} maxBarSize={34} />
-              <Bar dataKey="Assinatura" stackId="v" fill={C.b} shape={stackShape} maxBarSize={34} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-        <LegendRows
-          items={[
-            { name: "Implantação", color: C.a, value: totals.implantation },
-            { name: "Assinatura", color: C.b, value: totals.subscription },
-          ]}
-        />
-      </ChartCard>
-
-      <h3 className="section-title">Histórico de vendas</h3>
-      <div className="table-card">
-        <table className="ledger-table">
-          <thead>
-            <tr>
-              <th>Data</th>
-              <th>Cliente</th>
-              <th>Landing page</th>
-              <th className="num">Implantação</th>
-              <th className="num">Assinatura</th>
-              <th className="num">Valor</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
+      {mobile ? (
+        <>
+          <MHead title="Vendas" sub={`${filtered.length} ${filtered.length === 1 ? "venda" : "vendas"} no período`} />
+          <MChips
+            label="Período"
+            value={range}
+            onChange={setRange}
+            items={["mes", "semana", "ano", "dia", "custom"].map((k) => ({ key: k, label: k === "mes" ? "30 dias" : k === "semana" ? "7 dias" : k === "ano" ? "12 meses" : k === "dia" ? "Hoje" : "Escolher datas" }))}
+          />
+          {range === "custom" && (
+            <div className="m-dates">
+              <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} aria-label="De" />
+              <span>até</span>
+              <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} aria-label="Até" />
+            </div>
+          )}
+          <div className="m-big">{formatBRL(totals.total)}</div>
+          <p className="m-big-sub">
+            {formatBRL(totals.implantation)} de implantação e {formatBRL(totals.subscription)} de assinatura
+          </p>
+          {chartData.length > 1 && (
+            <MBars
+              label={byMonth ? "Vendas por mês" : "Vendas por dia"}
+              format={formatBRL}
+              data={chartData.map((d) => ({
+                key: d.key,
+                label: d.label,
+                value: d.total,
+                name: byMonth ? `${MONTHS_FULL[Number(d.key.slice(5, 7)) - 1]} de ${d.key.slice(0, 4)}` : formatDate(d.key),
+              }))}
+            />
+          )}
+          <MSection title="Histórico">
             {sales.map((s) => (
-              <tr key={s.id}>
-                <td>{formatDate(s.date)}</td>
-                <td>{clientOf(s.clientId)?.name || "—"}</td>
-                <td>{pageOf(s.landingPageId)?.title || "—"}</td>
-                <td className="num mono">{formatBRL(s.implantationValue)}</td>
-                <td className="num">
-                  <span className="mono">{formatBRL(s.subscriptionValue)}</span>
-                  {s.subscriptionValue > 0 && (
-                    <div className="sale-sub-info">
-                      {subscriptionSummary(s.subscriptionMode || "junto", s.billingDay, subStartOf(s), formatDate)}{" "}
-                      <button
-                        className="btn-link"
-                        onClick={() =>
-                          setEditSale({
-                            ...s,
-                            subscriptionMode: s.subscriptionMode || "junto",
-                            billingDay: String(s.billingDay || dayOf(subStartOf(s))),
-                          })
-                        }
-                      >
-                        alterar
-                      </button>
-                    </div>
-                  )}
-                </td>
-                <td className="num mono positive">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</td>
-                <td><button className="btn-link" onClick={() => goToPage(s.landingPageId)}>ver página</button></td>
-              </tr>
+              <div key={s.id} className="m-sale">
+                <MRow
+                  title={clientOf(s.clientId)?.name || "Cliente removido"}
+                  detail={`${pageOf(s.landingPageId)?.title || "Page removida"}, ${formatDate(s.date)}`}
+                  onClick={() => goToPage(s.landingPageId)}
+                  right={<b className="m-val">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</b>}
+                />
+                {s.subscriptionValue > 0 && (
+                  <button type="button" className="m-sale-sub" onClick={() => editMonthly(s)}>
+                    Mensalidade de {formatBRL(s.subscriptionValue)}, todo dia {s.billingDay || dayOf(subStartOf(s))} a partir de {formatDate(subStartOf(s))}
+                    <Icon name="edit" size={14} />
+                  </button>
+                )}
+              </div>
             ))}
-            {sales.length === 0 && <tr><td colSpan={7} className="muted empty">Nenhuma venda registrada ainda.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+            {sales.length === 0 && <MEmpty>Nenhuma venda ainda. Toque no + para registrar a primeira.</MEmpty>}
+          </MSection>
+        </>
+      ) : (
+        <>
+          <header className="content-header row">
+            <div>
+              <h2>Vendas</h2>
+              <p className="muted">Dashboard de vendas e histórico completo.</p>
+            </div>
+            <button className="btn btn-gradient" onClick={() => { setForm(EMPTY_FORM()); setShowForm(true); }}>+ Nova venda</button>
+          </header>
+
+          <div className="filter-row">
+            {RANGES.map((r) => (
+              <button key={r.key} className={"period-tab" + (range === r.key ? " active" : "")} onClick={() => setRange(r.key)}>
+                {r.label}
+              </button>
+            ))}
+            {range === "custom" && (
+              <>
+                <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+                <span className="muted">até</span>
+                <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+              </>
+            )}
+          </div>
+
+          <div className="kpi-row">
+            <StatCard label="Total no período" value={formatBRL(totals.total)} accent={C.b} tone="tone-b" sub={`${filtered.length} ${filtered.length === 1 ? "venda" : "vendas"}`} />
+            <StatCard label={byMonth ? "Melhor mês" : "Melhor dia"} value={formatBRL(best?.total || 0)} sub={bestLabel} />
+            <StatCard label="Implantações" value={formatBRL(totals.implantation)} accent={C.a} />
+            <StatCard label="Assinaturas" value={formatBRL(totals.subscription)} accent={C.b} />
+          </div>
+
+          <ChartCard title={byMonth ? "Vendas por mês" : "Vendas por dia"}>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={chartData} barCategoryGap="22%" margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+                  <CartesianGrid stroke={C.grid} vertical={false} />
+                  <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" minTickGap={8} />
+                  <YAxis {...axisProps} tickFormatter={shortMoney} width={44} />
+                  <Tooltip
+                    cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                    content={
+                      <GlassTooltip
+                        labelFormatter={(l, p) => {
+                          const k = p?.[0]?.payload?.key || "";
+                          return byMonth ? `${MONTHS_FULL[Number(k.slice(5, 7)) - 1]} de ${k.slice(0, 4)}` : formatDate(k);
+                        }}
+                      />
+                    }
+                  />
+                  <Bar dataKey="Implantação" stackId="v" fill={C.a} shape={stackShape} maxBarSize={34} />
+                  <Bar dataKey="Assinatura" stackId="v" fill={C.b} shape={stackShape} maxBarSize={34} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <LegendRows
+              items={[
+                { name: "Implantação", color: C.a, value: totals.implantation },
+                { name: "Assinatura", color: C.b, value: totals.subscription },
+              ]}
+            />
+          </ChartCard>
+
+          <h3 className="section-title">Histórico de vendas</h3>
+          <div className="table-card">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Cliente</th>
+                  <th>Landing page</th>
+                  <th className="num">Implantação</th>
+                  <th className="num">Assinatura</th>
+                  <th className="num">Valor</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((s) => (
+                  <tr key={s.id}>
+                    <td>{formatDate(s.date)}</td>
+                    <td>{clientOf(s.clientId)?.name || "—"}</td>
+                    <td>{pageOf(s.landingPageId)?.title || "—"}</td>
+                    <td className="num mono">{formatBRL(s.implantationValue)}</td>
+                    <td className="num">
+                      <span className="mono">{formatBRL(s.subscriptionValue)}</span>
+                      {s.subscriptionValue > 0 && (
+                        <div className="sale-sub-info">
+                          {subscriptionSummary(s.subscriptionMode || "junto", s.billingDay, subStartOf(s), formatDate)}{" "}
+                          <button
+                            className="btn-link"
+                            onClick={() => editMonthly(s)}
+                          >
+                            alterar
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td className="num mono positive">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</td>
+                    <td><button className="btn-link" onClick={() => goToPage(s.landingPageId)}>ver página</button></td>
+                  </tr>
+                ))}
+                {sales.length === 0 && <tr><td colSpan={7} className="muted empty">Nenhuma venda registrada ainda.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {showForm && (
         <div className="modal-backdrop" onClick={() => setShowForm(false)}>

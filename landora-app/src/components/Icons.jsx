@@ -241,6 +241,18 @@ const PATHS = {
       <line x1="16" x2="14" y1="3" y2="21" />
     </>
   ),
+  phone: <path d="M5 4h4l1.5 4.5L8 10.5a12 12 0 0 0 5.5 5.5l2-2.5L20 15v4a1.5 1.5 0 0 1-1.5 1.5C10.5 20.5 3.5 13.5 3.5 5.5A1.5 1.5 0 0 1 5 4z" />,
+  minus: <path d="M5 12h14" />,
+  filter: <path d="M4 7h16M7 12h10M10 17h4" />,
+  swap: <path d="M7 4v15M3.5 7.5 7 4l3.5 3.5M17 20V5M13.5 16.5 17 20l3.5-3.5" />,
+  camera: (
+    <>
+      <rect x="3.5" y="6" width="17" height="13.5" rx="3" />
+      <circle cx="12" cy="12.7" r="3.5" />
+      <path d="m9 6 1.2-2h3.6L15 6" />
+    </>
+  ),
+  menuShort: <path d="M4 7h16M4 12h16M4 17h10" />,
   logout: (
     <>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

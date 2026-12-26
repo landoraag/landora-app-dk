@@ -3,6 +3,8 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate, matchesRange, todayISO } from "../../lib/format";
+import { useMobile } from "../../lib/useMobile";
+import { MChips, MEmpty, MHead, MRow, MSection } from "../Mobile";
 
 const RANGES = [
   { key: "semana", label: "Semana" },
@@ -44,6 +46,8 @@ export default function Relatorios() {
   const totalEntradas = totals.implantacao + totals.assinatura + totals.entradasManuais;
   const saldo = totalEntradas - totals.saidas;
 
+  const mobile = useMobile();
+
   function clientName(id) { return clients.find((c) => c.id === id)?.name || "—"; }
   function pageTitle(id) { return pages.find((p) => p.id === id)?.title || "—"; }
 
@@ -65,6 +69,134 @@ export default function Relatorios() {
     } finally {
       setExporting(false);
     }
+  }
+
+  const sheet = (
+    <div ref={reportRef} className="report-sheet">
+      <div className="report-header">
+        <img src="/logomarca.png" alt="Landora" />
+        <div>
+          <h3>Relatório — {RANGES.find((r) => r.key === range)?.label || "Personalizado"}</h3>
+          <span className="muted">Gerado em {formatDate(todayISO())}</span>
+        </div>
+      </div>
+
+      <div className="report-kpis">
+        <div className="report-kpi" style={{ "--k": "#0A9FE0" }}>
+          <span>Implantações</span>
+          <b>{formatBRL(totals.implantacao)}</b>
+        </div>
+        <div className="report-kpi" style={{ "--k": "#A855F7" }}>
+          <span>Assinaturas (1ª mensalidade no período)</span>
+          <b>{formatBRL(totals.assinatura)}</b>
+        </div>
+        <div className="report-kpi" style={{ "--k": "#0057FF" }}>
+          <span>Entradas manuais</span>
+          <b>{formatBRL(totals.entradasManuais)}</b>
+        </div>
+        <div className="report-kpi" style={{ "--k": "#ef4444" }}>
+          <span>Saídas</span>
+          <b className="negative">{formatBRL(totals.saidas)}</b>
+        </div>
+      </div>
+
+      <div className="report-total-card">
+        <span>Saldo do período</span>
+        <b className={saldo >= 0 ? "positive" : "negative"}>{formatBRL(saldo)}</b>
+        <small>
+          {formatBRL(totalEntradas)} de entradas · {filteredSales.length} {filteredSales.length === 1 ? "venda" : "vendas"}
+        </small>
+      </div>
+
+      <h4 className="section-title">Vendas do período</h4>
+      <div className="report-table">
+        <table className="ledger-table">
+          <thead><tr><th>Data</th><th>Cliente</th><th>Landing page</th><th className="num">Implantação</th><th className="num">Assinatura</th></tr></thead>
+          <tbody>
+            {filteredSales.map((s) => (
+              <tr key={s.id}>
+                <td>{formatDate(s.date)}</td>
+                <td>{clientName(s.clientId)}</td>
+                <td>{pageTitle(s.landingPageId)}</td>
+                <td className="num mono">{formatBRL(s.implantationValue)}</td>
+                <td className="num">
+                  {s.subscriptionValue > 0 && !subInRange(s) ? (
+                    <>
+                      <span className="mono muted">{formatBRL(s.subscriptionValue)}</span>
+                      <div className="sale-sub-info">1ª mensalidade em {formatDate(subStartOf(s))}</div>
+                    </>
+                  ) : (
+                    <span className="mono">{formatBRL(s.subscriptionValue)}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filteredSales.length === 0 && <tr><td colSpan={5} className="muted empty">Nenhuma venda no período.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  if (mobile) {
+    const line = (label, value, cls = "") => (
+      <div className={cls}>
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+      </div>
+    );
+    return (
+      <div>
+        <MHead title="Relatórios" sub="Vendas e financeiro em um arquivo" />
+        <MChips
+          label="Período"
+          value={range}
+          onChange={setRange}
+          items={["mes", "semana", "ano", "custom"].map((k) => ({ key: k, label: k === "mes" ? "30 dias" : k === "semana" ? "7 dias" : k === "ano" ? "12 meses" : "Escolher datas" }))}
+        />
+        {range === "custom" && (
+          <div className="m-dates">
+            <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} aria-label="De" />
+            <span>até</span>
+            <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} aria-label="Até" />
+          </div>
+        )}
+        <section className="m-paper">
+          <p>Saldo do período</p>
+          <div className="m-big">{formatBRL(saldo)}</div>
+          <dl>
+            {line(`Implantações (${filteredSales.length} ${filteredSales.length === 1 ? "venda" : "vendas"})`, formatBRL(totals.implantacao))}
+            {line("Assinaturas", formatBRL(totals.assinatura))}
+            {line("Entradas avulsas", formatBRL(totals.entradasManuais))}
+            {line("Saídas", `− ${formatBRL(totals.saidas)}`)}
+            {line("Saldo", formatBRL(saldo), "total")}
+          </dl>
+        </section>
+        <div className="m-actions">
+          <button type="button" className="blue" disabled={exporting} onClick={() => exportAs("pdf")}>
+            {exporting ? "Gerando…" : "Baixar PDF"}
+          </button>
+          <button type="button" disabled={exporting} onClick={() => exportAs("png")}>
+            Baixar imagem
+          </button>
+        </div>
+        <MSection title="Vendas do período">
+          {filteredSales.map((s) => (
+            <MRow
+              key={s.id}
+              title={clientName(s.clientId)}
+              detail={`${pageTitle(s.landingPageId)}, ${formatDate(s.date)}`}
+              right={<b className="m-val">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</b>}
+            />
+          ))}
+          {filteredSales.length === 0 && <MEmpty>Nenhuma venda no período.</MEmpty>}
+        </MSection>
+        {/* A folha que vira PDF/imagem fica fora da tela, com largura de computador. */}
+        <div className="m-offscreen" aria-hidden="true">
+          {sheet}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -93,70 +225,7 @@ export default function Relatorios() {
         )}
       </div>
 
-      <div ref={reportRef} className="report-sheet">
-        <div className="report-header">
-          <img src="/logomarca.png" alt="Landora" />
-          <div>
-            <h3>Relatório — {RANGES.find((r) => r.key === range)?.label || "Personalizado"}</h3>
-            <span className="muted">Gerado em {formatDate(todayISO())}</span>
-          </div>
-        </div>
-
-        <div className="report-kpis">
-          <div className="report-kpi" style={{ "--k": "#0A9FE0" }}>
-            <span>Implantações</span>
-            <b>{formatBRL(totals.implantacao)}</b>
-          </div>
-          <div className="report-kpi" style={{ "--k": "#A855F7" }}>
-            <span>Assinaturas (1ª mensalidade no período)</span>
-            <b>{formatBRL(totals.assinatura)}</b>
-          </div>
-          <div className="report-kpi" style={{ "--k": "#0057FF" }}>
-            <span>Entradas manuais</span>
-            <b>{formatBRL(totals.entradasManuais)}</b>
-          </div>
-          <div className="report-kpi" style={{ "--k": "#ef4444" }}>
-            <span>Saídas</span>
-            <b className="negative">{formatBRL(totals.saidas)}</b>
-          </div>
-        </div>
-
-        <div className="report-total-card">
-          <span>Saldo do período</span>
-          <b className={saldo >= 0 ? "positive" : "negative"}>{formatBRL(saldo)}</b>
-          <small>
-            {formatBRL(totalEntradas)} de entradas · {filteredSales.length} {filteredSales.length === 1 ? "venda" : "vendas"}
-          </small>
-        </div>
-
-        <h4 className="section-title">Vendas do período</h4>
-        <div className="report-table">
-          <table className="ledger-table">
-            <thead><tr><th>Data</th><th>Cliente</th><th>Landing page</th><th className="num">Implantação</th><th className="num">Assinatura</th></tr></thead>
-            <tbody>
-              {filteredSales.map((s) => (
-                <tr key={s.id}>
-                  <td>{formatDate(s.date)}</td>
-                  <td>{clientName(s.clientId)}</td>
-                  <td>{pageTitle(s.landingPageId)}</td>
-                  <td className="num mono">{formatBRL(s.implantationValue)}</td>
-                  <td className="num">
-                    {s.subscriptionValue > 0 && !subInRange(s) ? (
-                      <>
-                        <span className="mono muted">{formatBRL(s.subscriptionValue)}</span>
-                        <div className="sale-sub-info">1ª mensalidade em {formatDate(subStartOf(s))}</div>
-                      </>
-                    ) : (
-                      <span className="mono">{formatBRL(s.subscriptionValue)}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {filteredSales.length === 0 && <tr><td colSpan={5} className="muted empty">Nenhuma venda no período.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {sheet}
     </div>
   );
 }

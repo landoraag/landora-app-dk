@@ -14,6 +14,7 @@ import { connect } from "./fb.js";
 // Ícones (sprite SVG). Fica no JS para funcionar também quando o Radar é carregado dentro do app.
 const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h4l1.5 4.5L8 10.5a12 12 0 0 0 5.5 5.5l2-2.5L20 15v4a1.5 1.5 0 0 1-1.5 1.5C10.5 20.5 3.5 13.5 3.5 5.5A1.5 1.5 0 0 1 5 4z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
   <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
@@ -297,7 +298,7 @@ function shell() {
     <div class="side-panel"><div class="brand"><img src="/logomarca.png" alt="Landora"><small>Radar de Prospecção</small></div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot"><div class="me-chip" id="meChip"></div><span id="dataStamp">—</span><button class="btn sm ghost" id="logout" style="justify-content:flex-start;padding-left:8px">Sair</button></div>
-  </div></aside><main><nav class="etabs" id="etabs" aria-label="Seções do Radar"></nav><div class="wrap" id="view"></div></main></div><div id="layer"></div>`;
+  </div></aside><main><h1 class="etitle">Prospecção</h1><nav class="etabs" id="etabs" aria-label="Seções do Radar"></nav><div class="wrap" id="view"></div></main></div><div id="layer"></div>`;
   $("#logout").addEventListener("click", () => signOut(S.fb.auth));
   $("#menuBtn").addEventListener("click", () => setMenu(!$("#app").classList.contains("menu-open")));
   $("#scrim").addEventListener("click", () => setMenu(false));
@@ -354,9 +355,15 @@ function vInicio() {
   const row = (l, i, isF) => { const f = F(l); return `<div class="plan-item"><span class="num">${i + 1}</span>
       <div style="min-width:0"><a href="#" data-open="${esc(leadKey(l))}" style="color:var(--ink);font-weight:600;text-decoration:none">${esc(l.n)}</a>
       <div class="faint" style="font-size:12.5px">${esc(l.r)} · ${esc(l.c)} · ${isF ? `<b style="color:var(--b)">${f.retorno ? "voltar a falar (" + fmtDate(f.retorno) + ")" : "retornar"}</b>` : l.vs === "confirmado" ? "verificado online" : l.vs === "nao_encontrado" ? "não achada online" : ""}</div></div>
-      ${(l.t || [])[0] ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(l.t[0])}" data-wa="${esc(leadKey(l))}">WhatsApp</a>` : ""}</div>`; };
+      ${(l.t || [])[0] ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(l.t[0])}" data-wa="${esc(leadKey(l))}">WhatsApp</a><a class="plan-call" href="tel:+55${digits(l.t[0])}" aria-label="Ligar para ${esc(l.n)}">${icon("i-phone")}</a>` : ""}</div>`; };
+  // Celular: a primeira empresa da lista aparece em destaque, com Ligar e Ver ficha (o resto vem em "Próximas").
+  const first = follow[0] || novos[0], total = follow.length + novos.length;
+  const why = first ? (follow.length ? (F(first).retorno ? `Você ficou de voltar a falar em ${fmtDate(F(first).retorno)}` : "Está sem retorno há alguns dias") : first.vs === "confirmado" ? "Verificada online, sem site" : "Sem site") : "";
+  const quem = first ? `<section class="quem"><p>Quem chamar agora</p><h2>${esc(first.n)}</h2><p>${esc(first.r)}, ${esc(first.c)}. ${why}</p>
+    <div class="quem-act">${(first.t || [])[0] ? `<a class="w" href="tel:+55${digits(first.t[0])}">${icon("i-phone")} Ligar</a>` : ""}<button type="button" data-open="${esc(leadKey(first))}">Ver ficha</button></div></section>
+    ${total > 1 ? `<div class="prox"><h2>Próximas</h2><span>${total - 1}</span></div>` : ""}` : "";
   return `
-  <div class="head"><div><h2>Bom trabalho${me.apelido ? ", " + esc(me.apelido) : ""}</h2>
+  <div class="head head-hoje"><div><h2>Bom trabalho${me.apelido ? ", " + esc(me.apelido) : ""}</h2>
     <p class="muted">${S.meta ? `${Lx.length.toLocaleString("pt-BR")} empresas sem site em ${S.meta.cidades.map((c) => c.nome).join(", ")}. Base oficial da Receita Federal.` : "Carregando a base…"}</p></div>
     <a class="btn pri" href="#busca">${icon("i-search")} Buscar prospecções</a></div>
   <div class="hoje">
@@ -367,9 +374,9 @@ function vInicio() {
     <div class="card kpi"><div class="n" style="color:var(--accent)">${fs.filter((f) => f.etapa === "fechado").length}</div><div class="l">Vendas fechadas</div></div>
   </div>
   <div class="grid g2">
-    <div class="card"><div class="row"><div><div class="eyebrow">Plano de hoje</div><h3 style="font-size:17px;margin-top:2px">Quem chamar agora</h3></div><span class="sp"></span>
+    <div class="card plano">${quem}<div class="row plano-top"><div><div class="eyebrow">Plano de hoje</div><h3 style="font-size:17px;margin-top:2px">Quem chamar agora</h3></div><span class="sp"></span>
       <span class="faint" style="font-size:12px">Retornos primeiro, depois os mais fáceis</span></div>
-      <div style="margin-top:8px">${follow.map((l, i) => row(l, i, true)).concat(novos.map((l, i) => row(l, i + follow.length, false))).join("") || `<div class="empty">Nada pendente. Use a busca para escolher novos leads.</div>`}</div></div>
+      <div class="plano-lista" style="margin-top:8px">${follow.map((l, i) => row(l, i, true)).concat(novos.map((l, i) => row(l, i + follow.length, false))).join("") || `<div class="empty">Nada pendente. Use a busca para escolher novos leads.</div>`}</div></div>
     <div class="grid" style="align-content:start">
       <div class="card"><div class="eyebrow">Metas</div>
         ${goals.length ? goals.map((p) => `<div style="margin-top:10px"><div class="row" style="font-size:13.5px"><b>${esc(p.goal.title || p.kind.label)}</b><span class="sp"></span><span class="mono">${p.current}/${p.target}</span></div><div class="bar" style="margin-top:4px"><i style="width:${p.pct}%"></i></div></div>`).join("") : `<p class="muted" style="margin:8px 0 0">Nenhuma meta ainda. <a href="#metas">Criar a primeira</a>.</p>`}</div>

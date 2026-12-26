@@ -6,10 +6,12 @@ import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
 import { addDays, formatBRL, formatDate, todayISO } from "../../lib/format";
 import { cycleTotals, getCyclesRange } from "../../lib/finance";
-import { isOverdue, sortTasks } from "../../lib/tasks";
+import { isOverdue, sortTasks, taskWhen } from "../../lib/tasks";
 import { useVoiceMembers } from "../../lib/useVoiceMembers";
 import { C, RingGauge, StatCard } from "../charts/ChartKit";
-import { TaskItem } from "../TaskParts";
+import { TaskFormModal, TaskItem } from "../TaskParts";
+import { useMobile } from "../../lib/useMobile";
+import { MEmpty, MRow, MSearch, MSection, Waves } from "../Mobile";
 import Avatar from "../Avatar";
 import Icon from "../Icons";
 
@@ -36,6 +38,21 @@ function CardHead({ icon, title, to, linkText = "ver tudo", count }) {
       )}
     </header>
   );
+}
+
+// Busca geral do celular: clientes, tarefas, leads e pages num lugar só.
+const plain = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const onlyDigits = (v) => String(v || "").replace(/\D/g, "");
+function searchAll(text, { clients, tasks, leads, pages }) {
+  const q = plain(text.trim());
+  const qd = onlyDigits(text);
+  const hit = (fields, phone) => plain(fields.join(" ")).includes(q) || (qd.length >= 4 && onlyDigits(phone).includes(qd));
+  return [
+    ["Clientes", clients.filter((c) => hit([c.name, c.brandName, c.location], c.phone)).map((c) => ({ id: c.id, title: c.name, detail: c.brandName || c.location, to: `/clientes?abrir=${c.id}` }))],
+    ["Leads", leads.filter((l) => hit([l.company, l.name, l.industry, l.address], l.phone)).map((l) => ({ id: l.id, title: l.company || l.name, detail: [l.industry, l.status].filter(Boolean).join(", "), to: `/leads?abrir=${l.id}` }))],
+    ["Tarefas", tasks.filter((t) => hit([t.title, t.description, t.pageTitle])).map((t) => ({ id: t.id, title: t.title, detail: taskWhen(t), to: `/tarefas?abrir=${t.id}` }))],
+    ["Pages", pages.filter((p) => hit([p.title, p.category, p.city])).map((p) => ({ id: p.id, title: p.title, detail: [p.category, p.city].filter(Boolean).join(", "), to: `/landing-pages?abrir=${p.id}` }))],
+  ].filter(([, list]) => list.length);
 }
 
 // Um canal de voz com gente dentro (só aparece se tiver alguém).
@@ -133,6 +150,127 @@ export default function Inicio() {
   const firstName = (profile?.nickname || "").split(" ")[0];
   const rawDate = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const dateLabel = rawDate.charAt(0).toUpperCase() + rawDate.slice(1); // "Domingo, 18 de outubro"
+
+  const mobile = useMobile();
+  const [q, setQ] = useState("");
+  const [taskModal, setTaskModal] = useState(null);
+  const results = useMemo(() => (mobile && q.trim().length > 1 ? searchAll(q, { clients, tasks, leads, pages }) : null), [mobile, q, clients, tasks, leads, pages]);
+
+  if (mobile) {
+    // Projetos: primeiro os que têm tarefa em aberto (a mais importante aparece no cartão).
+    const projects = pages
+      .filter((p) => p.active !== false)
+      .map((p) => ({ p, next: sortTasks(openTasks.filter((t) => t.pageId === p.id))[0] }))
+      .sort((a, b) => !!b.next - !!a.next)
+      .slice(0, 8);
+    const pending = urgentTasks.length;
+    return (
+      <div className="m-home">
+        <header className="m-hero">
+          <Waves />
+          <h1>
+            {greeting()}
+            {firstName ? `, ${firstName}` : ""}
+          </h1>
+          <p>{pending === 0 ? "Tudo em dia por aqui." : pending === 1 ? "Falta 1 tarefa para hoje." : `Faltam ${pending} tarefas para hoje.`}</p>
+        </header>
+        <MSearch value={q} onChange={setQ} placeholder="Cliente, tarefa ou lead" />
+
+        {results ? (
+          <>
+            {results.map(([title, list]) => (
+              <MSection key={title} title={title}>
+                {list.slice(0, 6).map((r) => (
+                  <MRow key={r.id} title={r.title} detail={r.detail} onClick={() => navigate(r.to)} />
+                ))}
+              </MSection>
+            ))}
+            {results.length === 0 && <MEmpty>Nada encontrado com “{q.trim()}”.</MEmpty>}
+          </>
+        ) : (
+          <>
+            <div className="m-nums">
+              <Link to="/financeiro">
+                <b>{formatBRL(fin.saldo).replace(/,00$/, "")}</b>
+                <span>Saldo do mês</span>
+              </Link>
+              <Link to="/vendas">
+                <b>{sales30.length}</b>
+                <span>{sales30.length === 1 ? "Venda" : "Vendas"} 30 dias</span>
+              </Link>
+              <Link to="/leads">
+                <b>{newLeads}</b>
+                <span>{newLeads === 1 ? "Lead novo" : "Leads novos"}</span>
+              </Link>
+            </div>
+
+            {projects.length > 0 && (
+              <MSection title="Projetos" right={<Link to="/landing-pages">Ver todos</Link>}>
+                <div className="m-projects">
+                  {projects.map(({ p, next }) => (
+                    <Link key={p.id} to={`/landing-pages?abrir=${p.id}`}>
+                      <b>{p.title}</b>
+                      <span>{next ? next.title : "Nada pendente"}</span>
+                      <i aria-hidden="true">
+                        <Icon name="chevron" size={17} strokeWidth={2.4} />
+                      </i>
+                    </Link>
+                  ))}
+                </div>
+              </MSection>
+            )}
+
+            <MSection title="Para hoje" right={<Link to="/agenda">Ver agenda</Link>}>
+              <div className="m-tasks">
+                {urgentTasks.slice(0, 6).map((t) => (
+                  <TaskItem key={t.id} task={t} onOpen={setTaskModal} />
+                ))}
+              </div>
+              {pending > 6 && (
+                <Link className="m-more" to="/tarefas">
+                  Ver mais {pending - 6}
+                </Link>
+              )}
+              {pending === 0 && <MEmpty>Nada urgente, atrasado ou vencendo hoje.</MEmpty>}
+            </MSection>
+
+            <div className="m-live">
+              {calls.map((c) => (
+                <LiveCall key={c.id} c={c} onOpen={(call) => navigate(`/chat?v=${call.id}`)} />
+              ))}
+            </div>
+            {unread.length > 0 && (
+              <MSection title="Mensagens novas" right={<Link to="/chat">Abrir chat</Link>}>
+                {unread.map((u) => (
+                  <MRow
+                    key={u.channel.id}
+                    icon="hash"
+                    title={u.channel.name}
+                    detail={`${u.last.senderNickname}: ${u.last.text || (u.last.images?.length || u.last.imageUrl ? "imagem" : u.last.files?.length ? "arquivo" : u.last.audio ? "áudio" : "")}`}
+                    onClick={() => navigate(`/chat?c=${u.channel.id}`)}
+                    right={<span className="m-count">{u.count > 99 ? "99+" : u.count}</span>}
+                  />
+                ))}
+              </MSection>
+            )}
+            {sales.length > 0 && (
+              <MSection title="Últimas vendas" right={<Link to="/vendas">Ver todas</Link>}>
+                {sales.slice(0, 3).map((s) => (
+                  <MRow
+                    key={s.id}
+                    title={clientName(s.clientId)}
+                    detail={`${pageTitle(s.landingPageId)}, ${formatDate(s.date)}`}
+                    right={<b className="m-val">{formatBRL((s.implantationValue || 0) + (s.subscriptionValue || 0))}</b>}
+                  />
+                ))}
+              </MSection>
+            )}
+          </>
+        )}
+        {taskModal && <TaskFormModal task={taskModal} pages={pages} onClose={() => setTaskModal(null)} />}
+      </div>
+    );
+  }
 
   return (
     <div className="home">

@@ -4,6 +4,7 @@ import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSna
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { useChannelMessages } from "../../lib/useChannelMessages";
+import { useMobile } from "../../lib/useMobile";
 import { useAuth } from "../../context/AuthContext";
 import Avatar from "../Avatar";
 import { NameWithTag } from "../Cosmetics";
@@ -1075,6 +1076,7 @@ export default function Chat() {
     if (activeChannel?.id === ch.id) setActiveChannel(null);
   }
 
+  const mobile = useMobile();
   const catIds = new Set(categories.map((c) => c.id));
   const uncategorized = channels.filter((c) => !c.categoryId || !catIds.has(c.categoryId));
   const uncategorizedVoice = calls.filter((c) => !c.categoryId || !catIds.has(c.categoryId));
@@ -1156,7 +1158,7 @@ export default function Chat() {
     <div ref={shellRef} className={"chat-shell" + (inThisCall ? " in-call" : "") + (channelsHidden ? " channels-hidden" : "")}>
       <aside className={"chat-sidebar" + (showSidebar ? " show" : "")}>
         <div className="chat-sidebar-head">
-          <span>Canais</span>
+          <span>{mobile ? "Chat" : "Canais"}</span>
           <button className="btn-link" onClick={() => setNewCategoryName("")}>
             + categoria
           </button>

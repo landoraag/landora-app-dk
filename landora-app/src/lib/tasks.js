@@ -5,7 +5,7 @@
 //   pageId, pageTitle (page ligada, opcional), createdBy, createdByNickname, createdAt, doneAt
 // }
 
-import { todayISO } from "./format";
+import { addDays, formatDateShort, todayISO } from "./format";
 
 // Níveis de importância, do mais para o menos importante.
 export const PRIORITIES = [
@@ -34,6 +34,19 @@ export const EMPTY_TASK = {
 };
 
 export const isOverdue = (t) => !!t.dueDate && t.status !== "done" && t.dueDate < todayISO();
+
+// Situação em palavras (celular): "Urgente, vence hoje", "Atrasada, era para ontem"...
+export function taskWhen(t) {
+  const today = todayISO();
+  const parts = [];
+  if (isOverdue(t)) parts.push(`atrasada, era para ${t.dueDate === addDays(today, -1) ? "ontem" : formatDateShort(t.dueDate)}`);
+  if (t.priority === "urgente" || t.priority === "alta") parts.push(t.priority === "alta" ? "importante" : "urgente");
+  if (t.status === "doing") parts.push("fazendo");
+  if (t.dueDate && !isOverdue(t) && t.status !== "done")
+    parts.push(t.dueDate === today ? "vence hoje" : t.dueDate === addDays(today, 1) ? "vence amanhã" : `vence ${formatDateShort(t.dueDate)}`);
+  const text = parts.join(", ") || (t.status === "done" ? "feita" : "sem prazo");
+  return text[0].toUpperCase() + text.slice(1);
+}
 
 // Abertas primeiro; dentro disso, mais importante primeiro; depois, prazo mais próximo.
 export function sortTasks(list) {
