@@ -8,6 +8,7 @@ import { EMPTY_TASK, PRIORITIES, TASK_STATUS, isOverdue, priorityOf, statusLabel
 import { notify } from "../lib/push";
 import { useMobile } from "../lib/useMobile";
 import Icon from "./Icons";
+import AttachNote from "./AttachNote";
 
 // Marca/desmarca uma tarefa como feita.
 export async function toggleTaskDone(task) {
@@ -112,7 +113,8 @@ export function TaskItem({ task, onOpen, onGoPage, showPage = true }) {
 
 // Formulário para criar ou editar uma tarefa.
 // task = tarefa existente (editar) ou null (nova). presetPageId já liga a nova tarefa a uma page.
-export function TaskFormModal({ task, presetPageId = "", pages = [], onClose }) {
+// preset = { leadId, clientId } prende a nova tarefa a um lead ou cliente (interligação).
+export function TaskFormModal({ task, presetPageId = "", preset = null, pages = [], onClose }) {
   const { user, profile } = useAuth();
   const [form, setForm] = useState(() =>
     task
@@ -123,8 +125,10 @@ export function TaskFormModal({ task, presetPageId = "", pages = [], onClose }) 
           status: task.status || "todo",
           dueDate: task.dueDate || "",
           pageId: task.pageId || "",
+          leadId: task.leadId || "",
+          clientId: task.clientId || "",
         }
-      : { ...EMPTY_TASK, pageId: presetPageId }
+      : { ...EMPTY_TASK, pageId: presetPageId, leadId: preset?.leadId || "", clientId: preset?.clientId || "" }
   );
   const mobile = useMobile();
   const [saving, setSaving] = useState(false);
@@ -185,6 +189,7 @@ export function TaskFormModal({ task, presetPageId = "", pages = [], onClose }) 
         </button>
         <form onSubmit={handleSave} className="lp-form">
           <h3>{task ? "Editar tarefa" : "Nova tarefa"}</h3>
+          <AttachNote leadId={form.leadId} clientId={form.clientId} onClear={() => setForm({ ...form, leadId: "", clientId: "" })} />
 
           <label>
             O que precisa ser feito

@@ -10,6 +10,7 @@ import { notify } from "../../lib/push";
 import { SUB_MODES, dayOf, firstChargeDate, subscriptionSummary } from "../../lib/finance";
 import { C, ChartCard, GlassTooltip, LegendRows, StatCard, axisProps, makeStackShape, shortMoney } from "../charts/ChartKit";
 import Icon from "../Icons";
+import { linkAfterSale } from "../../lib/linkActions";
 import { useMobile } from "../../lib/useMobile";
 import { MBars, MChips, MEmpty, MHead, MRow, MSection, useUrlAction } from "../Mobile";
 
@@ -45,6 +46,7 @@ const EMPTY_FORM = () => ({
   subscriptionValue: "",
   subscriptionMode: "junto",
   billingDay: "",
+  leadId: "", // venda que veio de um lead (interligação)
 });
 
 // Data da 1ª mensalidade de uma venda (vendas antigas, sem essa informação, começam no dia da venda).
@@ -93,6 +95,7 @@ export default function Vendas() {
   const { data: sales } = useCollection("sales", "date", "desc");
   const { data: clients } = useCollection("clients", "createdAt", "desc");
   const { data: pages } = useCollection("landingPages", "createdAt", "desc");
+  const { data: leads } = useCollection("leads", "createdAt", "desc");
   const { profile } = useAuth();
 
   const [range, setRange] = useState("mes");
@@ -151,10 +154,28 @@ export default function Vendas() {
   }, [filtered, sales, range, customStart, customEnd]);
 
   const mobile = useMobile();
-  useUrlAction("novo", () => {
-    setForm(EMPTY_FORM());
+  useUrlAction("novo", (_, from) => {
+    const lead = leads.find((l) => l.id === from.lead);
+    setForm({
+      ...EMPTY_FORM(),
+      clientId: from.cliente,
+      landingPageId: from.page,
+      leadId: from.lead,
+      implantationValue: typeof lead?.value === "number" ? String(lead.value) : "",
+    });
     setShowForm(true);
   });
+
+  // Escolheu o cliente: se ele só tem uma page, já preenche. Escolheu a page: preenche o dono dela.
+  function pickClient(clientId) {
+    const own = pages.filter((p) => p.clientId === clientId);
+    setForm({ ...form, clientId, landingPageId: form.landingPageId || (own.length === 1 ? own[0].id : "") });
+  }
+  function pickPage(landingPageId) {
+    setForm({ ...form, landingPageId, clientId: form.clientId || pageOf(landingPageId)?.clientId || "" });
+  }
+  // As pages do cliente escolhido aparecem primeiro na lista.
+  const pagesForForm = [...pages].sort((a, b) => (b.clientId === form.clientId && !!form.clientId) - (a.clientId === form.clientId && !!form.clientId));
 
   function pageOf(id) { return pages.find((p) => p.id === id); }
   function clientOf(id) { return clients.find((c) => c.id === id); }
@@ -176,6 +197,7 @@ export default function Vendas() {
         implantationValue,
         subscriptionValue,
         ...subInfo,
+        ...(form.leadId ? { leadId: form.leadId } : {}),
         createdBy: profile?.nickname || "—",
         createdAt: serverTimestamp(),
       });
@@ -216,6 +238,14 @@ export default function Vendas() {
           deactivatedAt: null,
           createdAt: serverTimestamp(),
         });
+      }
+
+      // A venda já está salva: se a ligação falhar, só avisa.
+      try {
+        const lead = leads.find((l) => l.id === form.leadId) || leads.find((l) => l.clientId === form.clientId && l.status !== "Fechado");
+        await linkAfterSale({ page: pageOf(form.landingPageId), clientId: form.clientId, lead, value: implantationValue });
+      } catch (err) {
+        console.error("Venda salva, mas a ligação falhou:", err);
       }
 
       setForm(EMPTY_FORM());
@@ -430,7 +460,7 @@ export default function Vendas() {
 
               <label>
                 Cliente
-                <select required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
+                <select required value={form.clientId} onChange={(e) => pickClient(e.target.value)}>
                   <option value="">— selecione —</option>
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.brandName ? ` · ${c.brandName}` : ""}</option>)}
                 </select>
@@ -439,9 +469,9 @@ export default function Vendas() {
 
               <label>
                 Landing page
-                <select required value={form.landingPageId} onChange={(e) => setForm({ ...form, landingPageId: e.target.value })}>
+                <select required value={form.landingPageId} onChange={(e) => pickPage(e.target.value)}>
                   <option value="">— selecione —</option>
-                  {pages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                  {pagesForForm.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
                 </select>
                 {pages.length === 0 && <span className="hint">Cadastre a landing page primeiro na aba Landing Pages.</span>}
               </label>

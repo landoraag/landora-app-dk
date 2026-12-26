@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { Link, useNavigate } from "react-router-dom";
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
@@ -34,11 +34,12 @@ import { TaskFormModal, TaskItem, toggleTaskDone } from "../TaskParts";
 import { useMobile } from "../../lib/useMobile";
 import { MBlue, MHead, MSection, useUrlAction } from "../Mobile";
 import Icon from "../Icons";
+import AttachNote from "../AttachNote";
 
 const timeLabel = (e) => (e.startTime ? (e.endTime ? `${e.startTime}–${e.endTime}` : e.startTime) : "Dia inteiro");
 
 /* ---------------- formulário de compromisso ---------------- */
-function EventFormModal({ event, presetDate, googleOn, onClose, onDone }) {
+function EventFormModal({ event, presetDate, preset, googleOn, onClose, onDone }) {
   const { user, profile } = useAuth();
   const [form, setForm] = useState(() =>
     event
@@ -51,8 +52,10 @@ function EventFormModal({ event, presetDate, googleOn, onClose, onDone }) {
           endTime: event.endTime || "",
           location: event.location || "",
           notes: event.notes || "",
+          leadId: event.leadId || "",
+          clientId: event.clientId || "",
         }
-      : EMPTY_EVENT(presetDate)
+      : { ...EMPTY_EVENT(presetDate), leadId: preset?.leadId || "", clientId: preset?.clientId || "" }
   );
   const [sync, setSync] = useState(!!event?.gcalId || googleOn);
   const [saving, setSaving] = useState(false);
@@ -67,6 +70,8 @@ function EventFormModal({ event, presetDate, googleOn, onClose, onDone }) {
     endTime: form.allDay ? "" : form.endTime,
     location: form.location.trim(),
     notes: form.notes.trim(),
+    leadId: form.leadId,
+    clientId: form.clientId,
   });
 
   async function handleSave(e) {
@@ -144,6 +149,7 @@ function EventFormModal({ event, presetDate, googleOn, onClose, onDone }) {
         </button>
         <form onSubmit={handleSave} className="lp-form">
           <h3>{event ? "Editar compromisso" : "Novo compromisso"}</h3>
+          <AttachNote leadId={form.leadId} clientId={form.clientId} onClear={() => setForm({ ...form, leadId: "", clientId: "" })} />
 
           <label>
             Título
@@ -266,7 +272,7 @@ function DayStrip({ days, selected, today, byDay, onPick }) {
         const p = parseISO(iso);
         const wd = new Date(p.y, p.m, p.d).getDay();
         const v = byDay[iso];
-        const n = v ? v.events.length + v.tasks.length + v.google.length : 0;
+        const n = v ? v.events.length + v.tasks.length + v.google.length + v.radar.length : 0;
         return (
           <button
             key={iso}
@@ -355,6 +361,44 @@ function DayLine({ items, tasks, highlightId, onEvent, onTask, onDone }) {
   );
 }
 
+// Retornos do Radar dos últimos 14 e dos próximos 30 dias, sem dono ou com esta pessoa. No máximo 40
+// (poucas leituras, para não gastar a cota do Firestore). Quem não tem acesso ao Radar não vê nada.
+function useRadarReturns() {
+  const { user } = useAuth();
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    if (!user) return undefined;
+    const today = todayISO();
+    return onSnapshot(
+      query(collection(db, "radar_funil"), where("retorno", ">=", addDays(today, -14)), where("retorno", "<=", addDays(today, 30)), orderBy("retorno"), limit(40)),
+      (snap) =>
+        setList(
+          snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((r) => !["fechado", "perdido"].includes(r.etapa) && (!r.resp || r.resp === user.uid))
+            .map((r) => ({ id: r.id, date: r.retorno, title: r.nome || "Empresa do Radar", city: r.cidade || "" }))
+        ),
+      () => setList([])
+    );
+  }, [user]);
+  return list;
+}
+
+function RadarReturns({ list }) {
+  if (!list.length) return null;
+  return (
+    <div className="rel-list agenda-radar">
+      <h4>Voltar a falar (Radar)</h4>
+      {list.map((r) => (
+        <Link key={r.id} to={`/prospeccao?empresa=${encodeURIComponent(r.id)}`}>
+          <b>{r.title}</b>
+          <span>{r.city}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 /* ---------------- aba ---------------- */
 export default function Agenda() {
   const navigate = useNavigate();
@@ -406,18 +450,22 @@ export default function Agenda() {
     };
   }, [googleOn, rangeStart, rangeEnd, gTick]);
 
+  // "Voltar a falar" marcado no Radar: aparece no dia combinado (só leitura).
+  const returns = useRadarReturns();
+
   // Tudo agrupado por dia.
   const byDay = useMemo(() => {
     const map = {};
-    const slot = (d) => (map[d] ||= { events: [], tasks: [], google: [] });
+    const slot = (d) => (map[d] ||= { events: [], tasks: [], google: [], radar: [] });
     const linked = new Set(events.map((e) => e.gcalId).filter(Boolean));
     events.forEach((e) => e.date && slot(e.date).events.push(e));
     tasks.forEach((t) => t.dueDate && t.status !== "done" && slot(t.dueDate).tasks.push(t));
+    returns.forEach((r) => slot(r.date).radar.push(r));
     gEvents.forEach((g) => g.date && !linked.has(g.gid) && slot(g.date).google.push(g));
     return map;
-  }, [events, tasks, gEvents]);
+  }, [events, tasks, gEvents, returns]);
 
-  const dayData = byDay[selected] || { events: [], tasks: [], google: [] };
+  const dayData = byDay[selected] || { events: [], tasks: [], google: [], radar: [] };
   const dayItems = sortEvents([...dayData.events, ...dayData.google]);
   const dayTasks = sortTasks(dayData.tasks);
   const overdue = useMemo(() => sortTasks(tasks.filter(isOverdue)), [tasks]);
@@ -445,7 +493,17 @@ export default function Agenda() {
   useEffect(() => {
     if (!strip.includes(selected)) setAnchor(selected);
   }, [selected, strip]);
-  useUrlAction("novo", () => setModal({ event: null }));
+  useUrlAction("novo", (_, from) => setModal({ event: null, preset: { leadId: from.lead, clientId: from.cliente } }));
+  useUrlAction(
+    "abrir",
+    (id) => {
+      const e = events.find((x) => x.id === id);
+      if (!e) return;
+      pick(e.date, false);
+      setModal({ event: e });
+    },
+    events.length > 0
+  );
 
   const sel = parseISO(selected);
   const dayName =
@@ -577,7 +635,7 @@ export default function Agenda() {
           const v = byDay[c.iso];
           const evs = v ? sortEvents([...v.events, ...v.google]) : [];
           const nTasks = v ? v.tasks.length : 0;
-          const total = evs.length + nTasks;
+          const total = evs.length + nTasks + (v ? v.radar.length : 0);
           return (
             <button
               key={c.iso}
@@ -615,7 +673,8 @@ export default function Agenda() {
                   {evs.slice(0, 3).map((e) => (
                     <i key={e.id} className={e.google ? "ev-google" : typeOfEvent(e.type).cls} />
                   ))}
-                  {nTasks > 0 && <i className="ev-task" />}
+                {nTasks > 0 && <i className="ev-task" />}
+                {v?.radar.length > 0 && <i className="ev-reuniao" />}
                 </span>
               )}
             </button>
@@ -656,7 +715,8 @@ export default function Agenda() {
             onTask={setTaskModal}
             onDone={toggleEventDone}
           />
-          {dayItems.length === 0 && dayTasks.length === 0 && (
+          <RadarReturns list={dayData.radar} />
+          {dayItems.length === 0 && dayTasks.length === 0 && dayData.radar.length === 0 && (
             <button type="button" className="m-empty m-empty-btn" onClick={() => setModal({ event: null, date: selected })}>
               Nada marcado neste dia. Toque aqui para marcar.
             </button>
@@ -708,7 +768,8 @@ export default function Agenda() {
               </button>
             </div>
 
-            {dayItems.length === 0 && dayTasks.length === 0 && (
+            <RadarReturns list={dayData.radar} />
+            {dayItems.length === 0 && dayTasks.length === 0 && dayData.radar.length === 0 && (
               <p className="muted empty">Nada marcado para este dia.</p>
             )}
 
@@ -796,6 +857,7 @@ export default function Agenda() {
         <EventFormModal
           event={modal.event}
           presetDate={modal.date || selected}
+          preset={modal.preset}
           googleOn={googleOn}
           onClose={() => setModal(null)}
           onDone={(text, date) => {

@@ -14,9 +14,10 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { db } from "../../lib/firebase";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useMobile } from "../../lib/useMobile";
-import { MBlue, MEmpty, MHead, MRow, MSearch, MSection, MSeg } from "../Mobile";
+import { MBlue, MEmpty, MHead, MRow, MSearch, MSection, MSeg, useUrlAction } from "../Mobile";
 
 // Aba "Site": tudo que acontece no site da Landora (landora-page) chega aqui pela função
 // api/site.js — pedidos do Studio, pedidos de projeto exclusivo e o chat do site.
@@ -138,6 +139,7 @@ export default function Site() {
 
   const sel = threads.find((t) => t.id === selId) || null;
   const mobile = useMobile();
+  useUrlAction("abrir", (id) => setSelId(id), threads.length > 0);
   const main = filtered.find((t) => t.novas > 0); // celular: o pedido novo mais recente em destaque
   const lastText = (t) => {
     const m = (t.msgs || [])[t.msgs?.length - 1];
@@ -391,6 +393,7 @@ function ThreadModal({ t, user, profile, onClose }) {
         notes: `Veio do site (${TYPE_LABEL[t.type] || "contato"}).${o ? ` Site: ${o.site} · plano ${o.plan} · ${o.pay}.` : ""}${t.desc ? `\n${t.desc}` : ""}`,
         logoUrl: "",
         photoUrl: "",
+        siteThreadId: t.id,
         createdBy: user?.uid || "",
         createdByNickname: profile?.nickname || "",
         createdAt: serverTimestamp(),
@@ -579,9 +582,15 @@ function ThreadModal({ t, user, profile, onClose }) {
           <button className="btn btn-ghost" onClick={copyBrief}>
             Copiar para o Claude Code
           </button>
-          <button className="btn btn-ghost" onClick={toLead} disabled={!!t.leadId}>
-            {t.leadId ? "Já é lead" : "Virar lead"}
-          </button>
+          {t.leadId ? (
+            <Link className="btn btn-ghost" to={`/leads?abrir=${t.leadId}`}>
+              Abrir o lead
+            </Link>
+          ) : (
+            <button className="btn btn-ghost" onClick={toLead}>
+              Virar lead
+            </button>
+          )}
           <button className="btn-link danger" onClick={remove}>
             Apagar conversa
           </button>

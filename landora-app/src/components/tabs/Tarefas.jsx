@@ -81,7 +81,11 @@ export default function Tarefas() {
 
   const mobile = useMobile();
   const [filterOpen, setFilterOpen] = useState(false); // celular: busca, page e exportar
-  useUrlAction("novo", () => setModal("new"));
+  const [preset, setPreset] = useState(null); // nova tarefa já ligada a um lead, cliente ou page
+  useUrlAction("novo", (_, from) => {
+    setPreset({ leadId: from.lead, clientId: from.cliente, pageId: from.page });
+    setModal("new");
+  });
   useUrlAction("abrir", (id) => setModal(tasks.find((t) => t.id === id) || null), tasks.length > 0);
   const groups = useMemo(() => {
     const today = todayISO();
@@ -280,7 +284,16 @@ export default function Tarefas() {
       )}
 
       {modal && (
-        <TaskFormModal task={modal === "new" ? null : modal} pages={pages} onClose={() => setModal(null)} />
+        <TaskFormModal
+          task={modal === "new" ? null : modal}
+          preset={preset}
+          presetPageId={preset?.pageId || ""}
+          pages={pages}
+          onClose={() => {
+            setModal(null);
+            setPreset(null);
+          }}
+        />
       )}
     </div>
   );

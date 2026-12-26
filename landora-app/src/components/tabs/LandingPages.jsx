@@ -8,16 +8,18 @@ import { useAuth } from "../../context/AuthContext";
 import { todayISO } from "../../lib/format";
 import { sortTasks } from "../../lib/tasks";
 import { TaskFormModal, TaskItem } from "../TaskParts";
+import Related from "../Related";
 import { useMobile } from "../../lib/useMobile";
 import { MChips, MEmpty, MHead, useUrlAction } from "../Mobile";
 
-const EMPTY_FORM = { title: "", description: "", category: "", city: "", link: "" };
+const EMPTY_FORM = { title: "", description: "", category: "", city: "", link: "", clientId: "" };
 
 const siteLink = (v) => (v ? (v.startsWith("http") ? v : `https://${v}`) : "");
 
 export default function LandingPages() {
   const { data: pages, loading } = useCollection("landingPages", "createdAt", "desc");
   const { data: tasks } = useCollection("tasks", "createdAt", "desc");
+  const { data: clients } = useCollection("clients", "createdAt", "desc");
   const { profile } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -69,9 +71,19 @@ export default function LandingPages() {
   const shownPages =
     filter === "ativas" ? live : filter === "pendentes" ? pages.filter((p) => openTaskCount[p.id]) : filter === "inativas" ? pages.filter((p) => p.active === false) : pages;
 
-  function openNew() {
+  useUrlAction(
+    "novo",
+    (_, from) => {
+      const c = clients.find((x) => x.id === from.cliente);
+      openNew(c ? { clientId: c.id, title: c.brandName || c.name || "" } : {});
+    },
+    clients.length > 0
+  );
+
+  function openNew(preset = {}) {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setView(null);
+    setForm({ ...EMPTY_FORM, ...preset });
     setImage("");
     setImageFile(null);
     setError("");
@@ -87,6 +99,7 @@ export default function LandingPages() {
       category: page.category || "",
       city: page.city || "",
       link: page.link || "",
+      clientId: page.clientId || "",
     });
     setImage(page.imageUrl || "");
     setImageFile(null);
@@ -185,7 +198,7 @@ export default function LandingPages() {
             title="Pages"
             sub={`${pages.length} ${pages.length === 1 ? "projeto" : "projetos"}, ${live.length} ${live.length === 1 ? "ativo" : "ativos"}`}
             action={
-              <button type="button" className="m-top-text" onClick={openNew}>
+              <button type="button" className="m-top-text" onClick={() => openNew()}>
                 Nova page
               </button>
             }
@@ -227,7 +240,7 @@ export default function LandingPages() {
               <h2>Landing Pages</h2>
               <p className="muted">Todos os banners criados e implantados para clientes.</p>
             </div>
-            <button className="btn btn-gradient" onClick={openNew}>
+            <button className="btn btn-gradient" onClick={() => openNew()}>
               + Nova page
             </button>
           </header>
@@ -268,6 +281,8 @@ export default function LandingPages() {
               {[viewPage.category, viewPage.city].filter(Boolean).join(" · ") || "—"}
               {viewPage.active === false ? " · inativa" : ""}
             </div>
+            <Related kind="page" id={viewPage.id} name={viewPage.title} />
+
             <p className="lp-view-desc">{viewPage.description || "Sem descrição."}</p>
 
             <div className="modal-actions wrap">
@@ -372,6 +387,18 @@ export default function LandingPages() {
               <label>
                 Link da página
                 <input required value={form.link} onChange={set("link")} placeholder="www.site.com.br" inputMode="url" />
+              </label>
+              <label>
+                Cliente (opcional)
+                <select value={form.clientId} onChange={set("clientId")}>
+                  <option value="">Sem cliente ligado</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.brandName ? `, ${c.brandName}` : ""}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Descrição

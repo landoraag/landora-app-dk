@@ -5,6 +5,7 @@ import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate } from "../../lib/format";
 import Avatar from "../Avatar";
+import Related from "../Related";
 import Icon from "../Icons";
 import { useMobile } from "../../lib/useMobile";
 import { MEmpty, MHead, MIconLink, MRow, MSearch, telLink, useUrlAction } from "../Mobile";
@@ -218,6 +219,8 @@ export default function Clientes() {
                 <div className="muted">{viewClient.brandName || "Sem marca cadastrada"}</div>
               </div>
             </div>
+
+            <Related kind="client" id={viewClient.id} name={viewClient.name} />
 
             <dl className="lead-details">
               {viewClient.phone && (<><dt>Telefone</dt><dd>{viewClient.phone}</dd></>)}

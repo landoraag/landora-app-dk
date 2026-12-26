@@ -270,6 +270,9 @@ async function afterLogin(user) {
   document.body.classList.remove("is-auth");
   shell(); subscribe(); render();
   await loadLeads(); render();
+  // Veio da Agenda ou da aba Leads do app (?empresa=ID): abre a ficha dela.
+  const alvo = new URLSearchParams(location.search).get("empresa");
+  if (alvo && !S._alvoAberto) { S._alvoAberto = true; findLead(alvo) ? openLead(alvo) : toast("Não achei essa empresa na base atual."); }
 }
 function waitingScreen() {
   const semAdmin = !S.acesso;
@@ -607,6 +610,7 @@ function drawLead(l) {
       <button class="star" id="dStar" aria-pressed="${!!f.fav}" aria-label="Favorito" title="Favorito" style="font-size:26px">★</button>
       <button class="btn ghost" data-close aria-label="Fechar">✕</button></div>
     <div class="card" style="padding:12px;display:grid;gap:8px"><div class="eyebrow">Contato</div>${tels}${l.e ? `<div class="row"><span class="mono" style="font-size:13px">${esc(l.e)}</span><button class="btn sm ghost" data-copy="${esc(l.e)}">Copiar</button></div>` : ""}</div>
+    ${S.appUser ? `<button class="btn" id="toLead">${f.leadId ? "Abrir na aba Leads" : "Levar para a aba Leads"}</button>` : ""}
     <div class="card" style="padding:12px;display:grid;gap:8px"><div class="row"><div class="eyebrow">Abordagem sugerida</div><span class="sp"></span><button class="btn sm pri" id="msgBtn">Montar mensagem</button></div>
       <div style="font-size:13.5px"><b>Gancho:</b> ${esc(GANCHO[l.r] || "Site próprio com WhatsApp e Google: ser encontrado por quem procura.")}</div><div id="msgOut"></div></div>
     <div><div class="eyebrow" style="margin-bottom:6px">Organização</div>
@@ -634,6 +638,7 @@ function drawLead(l) {
   </aside>`, (el) => {
     wireOpeners(el);
     el.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copiado"); } catch (e) { toast("Selecione e copie: " + b.dataset.copy); } }));
+    $("#toLead", el)?.addEventListener("click", (e) => { e.currentTarget.disabled = true; toAppLeads(l).finally(() => { const b = $("#toLead"); if (b) b.disabled = false; }); });
     $("#dStar", el).addEventListener("click", () => toggleFav(l));
     $("#dTags", el).addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) toggleTag(l, b.dataset.t); });
     $("#stg", el).addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (b) setStage(l, b.dataset.s); });
@@ -649,6 +654,31 @@ function drawLead(l) {
     $("#delMan", el)?.addEventListener("click", () => confirmBox("Apagar esta prospecção do mapa?", () => W(() => deleteDoc(D("radar_manuais/" + l._manual.id)), "Prospecção apagada").then(closeLayer)));
     if (focusId && $("#" + focusId, el)) $("#" + focusId, el).focus();
   });
+}
+// ============================== interligação com a aba Leads do app ==============================
+// Leva a empresa para a aba Leads (só quem usa o app Landora). O id é fixo por empresa ("radar-ID"),
+// então tocar duas vezes, ou os dois sócios tocarem, nunca cria lead repetido.
+const APP_STATUS = { novo: "Novo", contatado: "Em contato", respondeu: "Em contato", reuniao: "Em contato", proposta: "Proposta", fechado: "Fechado", perdido: "Perdido" };
+function openAppLead(id) {
+  if (EMBED) window.parent.postMessage({ landora: "abrir-lead", id }, location.origin);
+  else window.open("https://landora-app-dk.web.app/leads?abrir=" + encodeURIComponent(id), "_blank", "noopener");
+}
+async function toAppLeads(l) {
+  const k = leadKey(l), f = F(l), id = "radar-" + k, st = f.etapa || "novo";
+  let novo = false;
+  const ok = await W(async () => {
+    if (!(await getDoc(D("leads/" + id))).exists()) {
+      const pessoa = (l.d || "").replace(/\s*\(.*$/, "").split(";")[0].trim();
+      await setDoc(D("leads/" + id), {
+        name: pessoa, company: l.n || "", phone: (l.t || [])[0] || "", email: l.e || "", cnpj: l._manual ? "" : String(l.id || ""), industry: l.r || "",
+        address: [l.a, l.b, l.c].filter(Boolean).join(", "), instagram: l.ig || "", site: "", status: APP_STATUS[st] || "Novo", notes: f.nota || "",
+        originPostId: "", originPostTitle: "", qualified: "", proposal: st === "proposta" ? "sim" : "", closed: st === "fechado" ? "sim" : st === "perdido" ? "nao" : "", value: null,
+        logoUrl: "", photoUrl: "", radarId: k, createdBy: uid(), createdByNickname: nick(uid()), createdAt: new Date() });
+      novo = true;
+    }
+    if (f.leadId !== id) await saveFunil(l, { leadId: id });
+  });
+  if (ok) { if (novo) toast("Pronto: está na aba Leads"); openAppLead(id); }
 }
 async function saveFunil(l, patch, msg) {
   const k = leadKey(l); const cur = S.funil[k] || {};

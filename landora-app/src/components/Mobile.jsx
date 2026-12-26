@@ -189,17 +189,20 @@ export function MBars({ data, format, label }) {
 }
 
 // Ação vinda pelo endereço (ex.: /tarefas?novo=1 abre o formulário; /leads?abrir=ID abre a ficha).
+// "novo" pode trazer de quem é (?novo=1&cliente=ID&lead=ID&page=ID): vem no 2º parâmetro.
 // Roda uma vez, quando "ready", e limpa o endereço.
+const URL_EXTRAS = ["cliente", "lead", "page"];
 export function useUrlAction(name, run, ready = true) {
   const [params, setParams] = useSearchParams();
   const value = params.get(name);
   useEffect(() => {
     if (!value || !ready) return;
-    run(value);
+    run(value, Object.fromEntries(URL_EXTRAS.map((k) => [k, params.get(k) || ""])));
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
         n.delete(name);
+        URL_EXTRAS.forEach((k) => n.delete(k));
         return n;
       },
       { replace: true }

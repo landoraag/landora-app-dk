@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { useCollection } from "../../lib/useCollection";
@@ -6,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { uploadImage } from "../../lib/cloudinary";
 import { notify } from "../../lib/push";
 import { SEM_POST, formatMoney, funnelOf, moneyInput, parseMoney, syncFunnel } from "../../lib/leads";
+import Related from "../Related";
 import { queueStatus, shortDate } from "../../lib/content";
 import { useMobile } from "../../lib/useMobile";
 import { MChips, MEmpty, MHead, MIconLink, MRow, MSearch, telLink, useUrlAction } from "../Mobile";
@@ -220,6 +222,12 @@ export default function Leads() {
     return c;
   }, [leads]);
 
+  // A ficha aberta acompanha o que muda no banco (ex.: "Virou cliente" fecha o lead).
+  const fresh = view && leads.find((l) => l.id === view.id);
+  useEffect(() => {
+    if (fresh && fresh !== view) setView(fresh);
+  }, [fresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const funnel = view ? funnelOf(view) : null;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -361,6 +369,8 @@ export default function Leads() {
               </select>
             </label>
 
+            <Related kind="lead" id={view.id} name={view.company || view.name} />
+
             <dl className="lead-details">
               {view.industry && (<><dt>Ramo</dt><dd>{view.industry}</dd></>)}
               {view.phone && (<><dt>Telefone</dt><dd>{view.phone}</dd></>)}
@@ -372,6 +382,12 @@ export default function Leads() {
               )}
               {view.site && (
                 <><dt>Site</dt><dd><a href={siteLink(view.site)} target="_blank" rel="noreferrer">{view.site}</a></dd></>
+              )}
+              {view.radarId && (
+                <><dt>Veio do Radar</dt><dd><Link to={`/prospeccao?empresa=${encodeURIComponent(view.radarId)}`}>Abrir a ficha da empresa</Link></dd></>
+              )}
+              {view.siteThreadId && (
+                <><dt>Veio do site</dt><dd><Link to={`/site?abrir=${view.siteThreadId}`}>Abrir a conversa</Link></dd></>
               )}
               {funnel.originPostId && (
                 <><dt>Post de origem</dt><dd>{funnel.originPostId === SEM_POST ? "Não veio de um post" : funnel.originPostTitle || "Post removido"}</dd></>
