@@ -596,13 +596,13 @@ function wireLeads(root) {
 function openLead(k) { const l = findLead(k); if (!l) return; S._open = k; drawLead(l); }
 function drawLead(l) {
   const k = leadKey(l), f = F(l), st = f.etapa || "novo", tags = f.tags || [];
-  const tels = (l.t || []).map((t) => `<div class="row" style="gap:6px"><span class="mono">${esc(t)}</span><a class="btn sm" href="tel:+55${digits(t)}">Ligar</a>${isCel(t) ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(t)}" data-wa="${esc(k)}">WhatsApp</a>` : ""}<button class="btn sm ghost" data-copy="${esc(t)}">Copiar</button></div>`).join("")
+  const tels = (l.t || []).map((t) => `<div class="row tel-row" style="gap:6px"><span class="mono">${esc(t)}</span><a class="btn sm tel-go" href="tel:+55${digits(t)}">Ligar</a>${isCel(t) ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(t)}" data-wa="${esc(k)}">WhatsApp</a>` : ""}<button class="btn sm ghost" data-copy="${esc(t)}">Copiar</button></div>`).join("")
     || `<span style="color:var(--bad)">Sem telefone confiável: o cadastro só tem o número do contador. Melhor visitar.</span>`;
   const hist = (f.hist || []).slice().reverse().slice(0, 8).map((h) => `<div class="faint" style="font-size:12.5px">${fmtStamp(h.em)} · ${esc(nick(h.por))} · ${esc(STAGES.find((s) => s.k === h.e)?.l || TAGS.find((s) => s.k === h.e)?.l || h.e)}</div>`).join("");
   const gm = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.n + " " + (l.a || "") + " " + l.c)}`;
   const focusId = document.activeElement?.id;
   layer(`<div class="drawer-bg" data-close></div><aside class="drawer" role="dialog" aria-label="${esc(l.n)}">
-    <div class="row" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="row" style="gap:6px"><span class="pill ${FX[l.f].c}">${FX[l.f].l} · ${l.s}</span>${l._manual ? '<span class="pill pM">Adicionada no mapa</span>' : ""}${l.x ? `<span class="pill pX">${esc(l.x)}</span>` : ""}</div>
+    <div class="row drawer-top" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="row" style="gap:6px"><span class="pill ${FX[l.f].c}">${FX[l.f].l} · ${l.s}</span>${l._manual ? '<span class="pill pM">Adicionada no mapa</span>' : ""}${l.x ? `<span class="pill pX">${esc(l.x)}</span>` : ""}</div>
       <h2 style="font-size:22px;margin-top:8px">${esc(l.n)}</h2>${l.rz ? `<div class="muted" style="font-size:13px">${esc(l.rz)}</div>` : ""}</div>
       <button class="star" id="dStar" aria-pressed="${!!f.fav}" aria-label="Favorito" title="Favorito" style="font-size:26px">★</button>
       <button class="btn ghost" data-close aria-label="Fechar">✕</button></div>

@@ -62,7 +62,7 @@
   .m-sheet {
     display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 61; background: #0a0a0a; color: var(--text);
     padding: env(safe-area-inset-top, 0px) 20px env(safe-area-inset-bottom, 0px);
-    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; scrollbar-width: none;
     visibility: hidden; opacity: 0; transition: opacity .2s ease, transform .28s cubic-bezier(.22,1,.36,1), visibility 0s .28s;
   }
   .m-sheet::-webkit-scrollbar { display: none; }
@@ -334,7 +334,7 @@
 
   /* ---------- formulários, fichas e botões ---------- */
   .modal-backdrop { background: rgba(0,0,0,.72); }
-  .modal-card:not(.ig-editor):not(.ig-import) { border: 0; border-radius: 28px 28px 0 0; background: #111827; padding: 24px 20px calc(env(safe-area-inset-bottom, 0px) + 22px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px); overscroll-behavior: contain; }
+  .modal-card:not(.ig-editor):not(.ig-import) { border: 0; border-radius: 28px 28px 0 0; background: #111827; padding: 24px 20px calc(env(safe-area-inset-bottom, 0px) + 22px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px); overflow-x: hidden; overscroll-behavior: none; }
   .modal-card:not(.ig-editor):not(.ig-import) h3 { font-size: 1.4rem; line-height: 1.3; padding-right: 36px; overflow-wrap: anywhere; }
   .page-anim:has(.modal-backdrop) { animation: none; } /* ficha aberta junto com a tela: não fica atrás do menu de baixo */
   .modal-close { top: 14px; right: 12px; width: 44px; height: 44px; font-size: 1.15rem; color: #fff; }
