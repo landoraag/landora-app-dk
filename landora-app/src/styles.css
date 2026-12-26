@@ -1676,6 +1676,19 @@ html { background-color: var(--black, #0a0a0a); }
   .drawer-close { transition: transform .35s cubic-bezier(.22,1.2,.36,1), background .15s; }
   .drawer.open .drawer-close { transform: rotate(90deg); transition-delay: .15s; }
 
+  /* Menu parado: não arrasta para os lados e as abas se ajustam à altura da tela.
+     Só rola para baixo em celular muito pequeno, para nenhuma aba ficar inacessível. */
+  .drawer { gap: 2px; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+  .drawer::after { right: 0; }
+  .drawer-backdrop.open { touch-action: none; }
+  .drawer-head { flex: none; padding-bottom: 6px; }
+  .drawer-section { flex: none; padding: 4px 10px; }
+  .drawer-link { flex: 1 1 48px; min-height: 36px; max-height: 50px; padding-top: 0; padding-bottom: 0; }
+  .drawer-foot { flex: none; flex-direction: row; align-items: center; justify-content: space-between; padding-top: 8px; }
+  .drawer-user { min-width: 0; padding: 6px 10px; }
+  .drawer-user span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer-logout { flex: none; }
+
   /* botão ☰: afunda ao tocar */
   .topbar-menu { transition: transform .15s ease, background .15s; }
   .topbar-menu:active { transform: scale(.88); }
