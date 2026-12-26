@@ -88,31 +88,15 @@ const REDUCED_MOTION =
 import Avatar from "../components/Avatar";
 import Icon from "../components/Icons";
 import PublishAlerts from "../components/PublishAlerts";
-
-const TABS = [
-  { to: "/inicio", label: "Início", icon: "home" },
-  { to: "/landing-pages", label: "Pages", icon: "pages" },
-  { to: "/tarefas", label: "Tarefas", icon: "tarefas" },
-  { to: "/agenda", label: "Agenda", icon: "agenda" },
-  { to: "/metas", label: "Metas", icon: "metas" },
-  { to: "/conteudos", label: "Conteúdos", icon: "conteudos" },
-  { to: "/leads", label: "Leads", icon: "leads" },
-  { to: "/site", label: "Site", icon: "site" },
-  { to: "/prospeccao", label: "Prospecção", icon: "radar" },
-  { to: "/clientes", label: "Clientes", icon: "clientes" },
-  { to: "/vendas", label: "Vendas", icon: "vendas" },
-  { to: "/financeiro", label: "Financeiro", icon: "financeiro" },
-  { to: "/relatorios", label: "Relatórios", icon: "relatorios" },
-  { to: "/chat", label: "Chat", icon: "chat" },
-];
+import { SiteNews, TABS, ViewSwitch, inTab, searchTabs, tabAt, useSiteNews } from "../components/Views";
+import { useMobile } from "../lib/useMobile";
 
 // Celular: menu de baixo (o botão + fica no meio e o Perfil no fim) e menu ☰ com todas as abas em grupos.
 const MOBILE_BOTTOM = ["/inicio", "/conteudos", "/chat"];
 const tabOf = (to) => TABS.find((t) => t.to === to);
 const MOBILE_GROUPS = [
-  { title: "Dia a dia", tabs: ["/inicio", "/tarefas", "/agenda", "/metas", "/conteudos", "/chat"] },
-  { title: "Clientes", tabs: ["/leads", "/prospeccao", "/clientes", "/landing-pages", "/site"] },
-  { title: "Dinheiro", tabs: ["/vendas", "/financeiro", "/relatorios"] },
+  { title: "Dia a dia", tabs: ["/inicio", "/agenda", "/metas", "/conteudos", "/chat"] },
+  { title: "Clientes e dinheiro", tabs: ["/leads", "/prospeccao", "/clientes", "/landing-pages", "/vendas"] },
 ].map((g) => ({ ...g, tabs: g.tabs.map(tabOf) }));
 
 // Botão +: cada item abre a aba já com o formulário aberto (as abas leem "?novo=1").
@@ -130,11 +114,11 @@ const COLLAPSE_KEY = "landora:sidebar-collapsed";
 function readCollapsed() {
   try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
 }
-// busca sem diferenciar acento/maiúscula
-const norm = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function Dashboard() {
-  const { profile, logout } = useAuth();
+  const { user, profile, logout } = useAuth();
+  const mobile = useMobile();
+  const siteNews = useSiteNews(user);
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -232,8 +216,14 @@ export default function Dashboard() {
     }
   }, [collapsed]);
 
-  const q = norm(query.trim());
-  const items = q ? TABS.filter((t) => norm(t.label).includes(q)) : TABS;
+  const items = searchTabs(query);
+  const tab = tabAt(location.pathname);
+  const newsBadge = (t) =>
+    siteNews > 0 && t.views?.some((v) => v.badge === "site") && (
+      <span className="views-badge" aria-label={`${siteNews} com mensagem nova no site`}>
+        {siteNews}
+      </span>
+    );
 
   // Destaque da aba aberta no menu lateral: um "bloco" só que desliza até o item clicado.
   const sideNavRef = useRef(null);
@@ -264,6 +254,7 @@ export default function Dashboard() {
   );
 
   return (
+    <SiteNews.Provider value={siteNews}>
     <CallProvider>
       <div className="shell">
         <aside className={"sidebar" + (collapsed ? " collapsed" : "")}>
@@ -315,10 +306,11 @@ export default function Dashboard() {
                   style={{ "--i": i }}
                   title={collapsed ? t.label : undefined}
                   onClick={() => setQuery("")}
-                  className={({ isActive }) => "side-link" + (isActive ? " active" : "")}
+                  className={"side-link" + (inTab(t, location.pathname) ? " active" : "")}
                 >
                   <Icon name={t.icon} size={20} />
                   <span className="side-label">{t.label}</span>
+                  {newsBadge(t)}
                 </NavLink>
               ))}
               {items.length === 0 && <p className="side-empty">Nada encontrado</p>}
@@ -342,7 +334,7 @@ export default function Dashboard() {
           <button type="button" className="m-top-btn" onClick={() => setSheet("menu")} aria-label="Abrir menu" aria-expanded={sheet === "menu"}>
             <Icon name="menuShort" size={24} strokeWidth={2} />
           </button>
-          <span className="m-top-title">{TABS.find((t) => location.pathname.startsWith(t.to))?.label || (location.pathname.startsWith("/perfil") ? "Perfil" : "")}</span>
+          <span className="m-top-title">{tab?.label || (location.pathname.startsWith("/perfil") ? "Perfil" : "")}</span>
           <div id="m-top-slot" />
           <PublishAlerts variant="top" />
         </header>
@@ -359,9 +351,10 @@ export default function Dashboard() {
               <h2>{g.title}</h2>
               <div className="m-menu-grid">
                 {g.tabs.map((t) => (
-                  <NavLink key={t.to} to={t.to} onClick={() => setSheet(null)} className={({ isActive }) => "m-menu-link" + (isActive ? " active" : "")}>
+                  <NavLink key={t.to} to={t.to} onClick={() => setSheet(null)} className={"m-menu-link" + (inTab(t, location.pathname) ? " active" : "")}>
                     <Icon name={t.icon} size={20} />
                     <span>{t.label}</span>
+                    {newsBadge(t)}
                   </NavLink>
                 ))}
               </div>
@@ -405,7 +398,9 @@ export default function Dashboard() {
             }
           >
           {/* A chave muda a cada aba: a animação de entrada roda de novo em toda troca de tela. */}
-          <div key={location.pathname} className={"page-anim" + (location.pathname.startsWith("/chat") ? " no-slide" : "") + enterClass}>
+          {/* Dentro da mesma aba (ex.: Vendas ⇄ Financeiro) a troca é direta, sem animação. */}
+          {!mobile && <ViewSwitch />}
+          <div key={tab?.views ? tab.to : location.pathname} className={"page-anim" + (location.pathname.startsWith("/chat") ? " no-slide" : "") + enterClass}>
           <Routes>
             <Route path="/" element={<Navigate to="/inicio" replace />} />
             <Route path="/inicio" element={<Inicio />} />
@@ -447,5 +442,6 @@ export default function Dashboard() {
         </nav>
       </div>
     </CallProvider>
+    </SiteNews.Provider>
   );
 }

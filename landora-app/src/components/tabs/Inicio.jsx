@@ -6,12 +6,13 @@ import { useCollection } from "../../lib/useCollection";
 import { useAuth } from "../../context/AuthContext";
 import { addDays, formatBRL, formatDate, todayISO } from "../../lib/format";
 import { cycleTotals, getCyclesRange } from "../../lib/finance";
+import { goalProgress, kindOf, mainGoal } from "../../lib/goals";
 import { isOverdue, sortTasks, taskWhen } from "../../lib/tasks";
 import { useVoiceMembers } from "../../lib/useVoiceMembers";
 import { C, RingGauge, StatCard } from "../charts/ChartKit";
 import { TaskFormModal, TaskItem } from "../TaskParts";
 import { useMobile } from "../../lib/useMobile";
-import { MEmpty, MRow, MSearch, MSection, Waves } from "../Mobile";
+import { MBar, MEmpty, MRow, MSearch, MSection, Waves } from "../Mobile";
 import Avatar from "../Avatar";
 import Icon from "../Icons";
 
@@ -126,6 +127,17 @@ export default function Inicio() {
   const clientName = (id) => clients.find((c) => c.id === id)?.name || "—";
   const pageTitle = (id) => pages.find((p) => p.id === id)?.title || "—";
 
+  /* ----- meta principal ----- */
+  const { data: goals } = useCollection("goals", "createdAt", "asc");
+  const { data: goalLogs } = useCollection("goalLogs", "createdAt", "asc");
+  const { data: events } = useCollection("events", "date", "asc");
+  const goal = useMemo(
+    () => mainGoal(goals.map((g) => ({ goal: g, kind: kindOf(g.kind), p: goalProgress(g, { sales, leads, events, logs: goalLogs }, today) }))),
+    [goals, goalLogs, sales, leads, events, today]
+  );
+  const goalName = goal && (goal.goal.title || goal.kind.label);
+  const goalLeft = goal && (goal.p.done ? "Meta batida" : `Faltam ${goal.p.left}, ${goal.p.days === 1 ? "último dia" : `${goal.p.days} dias para acabar`}`);
+
   /* ----- leads da última semana ----- */
   const weekAgo = Date.now() - 7 * 86400000;
   const newLeads = leads.filter((l) => msOf(l) >= weekAgo).length;
@@ -203,6 +215,18 @@ export default function Inicio() {
                 <span>{newLeads === 1 ? "Lead novo" : "Leads novos"}</span>
               </Link>
             </div>
+            {goal && (
+              <Link className="m-goal-home" to="/metas">
+                <div>
+                  <span>{goalName}</span>
+                  <b>
+                    {goal.p.current} de {goal.p.target}
+                  </b>
+                </div>
+                <MBar pct={goal.p.pct} />
+                <small>{goalLeft}</small>
+              </Link>
+            )}
 
             {projects.length > 0 && (
               <MSection title="Projetos" right={<Link to="/landing-pages">Ver todos</Link>}>
@@ -347,6 +371,22 @@ export default function Inicio() {
               {fin.entradasTotal > 0 ? `${formatBRL(fin.saidas)} de ${formatBRL(fin.entradasTotal)}` : "Sem entradas neste ciclo ainda."}
             </p>
           </section>
+
+          {goal && (
+            <section className="glass-card home-card">
+              <CardHead icon="metas" title="Meta principal" to="/metas" linkText="ver metas" />
+              <Link className="home-goal" to="/metas">
+                <span className="muted">{goalName}</span>
+                <div>
+                  <b>{goal.p.current}</b> de {goal.p.target}
+                </div>
+                <div className="goal-bar" aria-hidden="true">
+                  <i style={{ width: Math.min(100, goal.p.pct) + "%" }} />
+                </div>
+                <span className="muted">{goalLeft}</span>
+              </Link>
+            </section>
+          )}
 
           <section className="glass-card home-card">
             <CardHead icon="chat" title="Chat" to="/chat" linkText="abrir" count={unreadTotal} />

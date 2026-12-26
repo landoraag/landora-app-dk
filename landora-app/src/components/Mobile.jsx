@@ -1,9 +1,10 @@
 // Peças do visual do celular (usadas pelas abas quando useMobile() é true; estilos em mobile.css).
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import Avatar from "./Avatar";
 import Icon from "./Icons";
+import { ViewSwitch, tabAt } from "./Views";
 
 // Coloca algo no lado direito da barra do topo (ex.: "Nova meta").
 export function TopAction({ children }) {
@@ -12,14 +13,18 @@ export function TopAction({ children }) {
   return slot ? createPortal(children, slot) : null;
 }
 
+// Nas abas com mais de uma tela, o título é o da aba e a troca de tela fica logo abaixo.
 export function MHead({ title, sub, late, action }) {
+  const tab = tabAt(useLocation().pathname);
+  const views = !!tab?.views;
   return (
     <>
       {action && <TopAction>{action}</TopAction>}
       <header className="m-head">
-        <h1>{title}</h1>
+        <h1>{views ? tab.label : title}</h1>
         {sub && <p className={late ? "late" : ""}>{sub}</p>}
       </header>
+      {views && <ViewSwitch />}
     </>
   );
 }

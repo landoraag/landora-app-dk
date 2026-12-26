@@ -3,6 +3,7 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { useCollection } from "../../lib/useCollection";
 import { formatBRL, formatDate, matchesRange, todayISO } from "../../lib/format";
+import { exportFinanceExcel } from "../../lib/financeExport";
 import { useMobile } from "../../lib/useMobile";
 import { MChips, MEmpty, MHead, MRow, MSection } from "../Mobile";
 
@@ -18,6 +19,11 @@ export default function Relatorios() {
   const { data: entries } = useCollection("financeEntries", "date", "desc");
   const { data: clients } = useCollection("clients", "createdAt", "desc");
   const { data: pages } = useCollection("landingPages", "createdAt", "desc");
+
+  const { data: subscriptions } = useCollection("subscriptions", "createdAt", "desc");
+  const { data: settingsDocs } = useCollection("settings");
+  const exportExcel = () =>
+    exportFinanceExcel({ entries, subscriptions, sales, clients, pages, resetDay: settingsDocs.find((s) => s.id === "finance")?.resetDay });
 
   const [range, setRange] = useState("mes");
   const [customStart, setCustomStart] = useState(todayISO());
@@ -147,7 +153,7 @@ export default function Relatorios() {
     );
     return (
       <div>
-        <MHead title="Relatórios" sub="Vendas e financeiro em um arquivo" />
+        <MHead title="Relatórios" sub="Exportar vendas e financeiro em um arquivo" />
         <MChips
           label="Período"
           value={range}
@@ -177,9 +183,13 @@ export default function Relatorios() {
             {exporting ? "Gerando…" : "Baixar PDF"}
           </button>
           <button type="button" disabled={exporting} onClick={() => exportAs("png")}>
-            Baixar imagem
+            Imagem
+          </button>
+          <button type="button" onClick={exportExcel}>
+            Excel
           </button>
         </div>
+        <p className="m-note">PDF e imagem trazem o período escolhido. O Excel traz todos os dados.</p>
         <MSection title="Vendas do período">
           {filteredSales.map((s) => (
             <MRow
@@ -203,10 +213,11 @@ export default function Relatorios() {
     <div>
       <header className="content-header row">
         <div>
-          <h2>Relatórios</h2>
-          <p className="muted">Resumo de vendas e financeiro, exportável.</p>
+          <h2>Exportar</h2>
+          <p className="muted">PDF e imagem trazem o período escolhido. O Excel traz todos os dados.</p>
         </div>
         <div className="row-actions">
+          <button className="btn btn-ghost" onClick={exportExcel} title="Resumo dos ciclos, lançamentos, vendas, assinaturas e clientes">Exportar Excel</button>
           <button className="btn btn-ghost" disabled={exporting} onClick={() => exportAs("png")}>Exportar PNG</button>
           <button className="btn btn-gradient" disabled={exporting} onClick={() => exportAs("pdf")}>Exportar PDF</button>
         </div>

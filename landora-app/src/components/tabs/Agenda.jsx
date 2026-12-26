@@ -506,8 +506,9 @@ export default function Agenda() {
   );
 
   const sel = parseISO(selected);
+  const weekday = WEEKDAYS_LONG[new Date(sel.y, sel.m, sel.d).getDay()];
   const dayName =
-    selected === today ? "Hoje" : selected === addDays(today, 1) ? "Amanhã" : selected === addDays(today, -1) ? "Ontem" : WEEKDAYS_LONG[new Date(sel.y, sel.m, sel.d).getDay()];
+    selected === today ? "Hoje" : selected === addDays(today, 1) ? "Amanhã" : selected === addDays(today, -1) ? "Ontem" : weekday;
   const nowHM = new Date().toTimeString().slice(0, 5);
   const openItems = dayItems.filter((e) => !e.done);
   const highlight = (selected === today ? openItems.find((e) => (e.endTime || e.startTime || "24") >= nowHM) : openItems[0]) || openItems[openItems.length - 1];
@@ -688,11 +689,9 @@ export default function Agenda() {
     <div>
       {mobile ? (
         <>
-          <p className="m-date">
-            {WEEKDAYS_LONG[new Date(sel.y, sel.m, sel.d).getDay()]}, {sel.d} de {MONTHS[sel.m].toLowerCase()}
-          </p>
           <MHead
-            title={dayName}
+            title="Agenda"
+            sub={`${dayName === weekday ? "" : dayName + ", "}${dayName === weekday ? weekday : weekday.toLowerCase()}, ${sel.d} de ${MONTHS[sel.m].toLowerCase()}`}
             action={
               <button type="button" className="m-top-text" onClick={() => setMonthOpen((v) => !v)} aria-expanded={monthOpen}>
                 {monthOpen ? "Fechar o mês" : "Ver o mês"}

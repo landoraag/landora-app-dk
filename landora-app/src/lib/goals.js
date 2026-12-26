@@ -104,3 +104,6 @@ export function goalProgress(goal, data, today = todayISO()) {
       .sort((a, b) => b[1] - a[1]),
   };
 }
+
+// Meta em destaque: a que está em aberto e mais perto de vencer (usada em Metas e no Início).
+export const mainGoal = (rows) => rows.filter((r) => !r.p.done).sort((a, b) => a.p.days - b.p.days || b.p.pct - a.p.pct)[0] || rows[0];

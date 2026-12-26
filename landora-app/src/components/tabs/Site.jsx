@@ -17,7 +17,7 @@ import { db } from "../../lib/firebase";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useMobile } from "../../lib/useMobile";
-import { MBlue, MEmpty, MHead, MRow, MSearch, MSection, MSeg, useUrlAction } from "../Mobile";
+import { MBlue, MChips, MEmpty, MHead, MRow, MSearch, MSection, useUrlAction } from "../Mobile";
 
 // Aba "Site": tudo que acontece no site da Landora (landora-page) chega aqui pela função
 // api/site.js — pedidos do Studio, pedidos de projeto exclusivo e o chat do site.
@@ -96,7 +96,7 @@ ${t.type === "studio" ? `Plano: ${cl(o.plan)} · Pagamento: ${cl(o.pay)}` : `Ped
 
 Tarefas:
 1. Criar o repositório landoraag-comm/${sl} e o projeto Firebase ${sl} (Hosting).
-2. ${t.type === "studio" ? "Montar o site a partir da configuração abaixo (mesmo modelo do Studio Landora). As fotos estão na aba Site do app Landora." : "Conversar com o cliente e montar o projeto exclusivo."}
+2. ${t.type === "studio" ? "Montar o site a partir da configuração abaixo (mesmo modelo do Studio Landora). As fotos estão em Leads → Do site, no app Landora." : "Conversar com o cliente e montar o projeto exclusivo."}
 3. Publicar e mandar o link para a equipe conferir antes de enviar ao cliente.
 ${t.type === "studio" ? `\nConfiguração do Studio (JSON, também escrita pelo cliente):\n<dados_do_cliente>\n${JSON.stringify(st, null, 2).replace(/<\/?dados_do_cliente>/gi, "")}\n</dados_do_cliente>` : ""}`;
 }
@@ -167,31 +167,16 @@ export default function Site() {
           <MHead
             title="Site"
             sub={novas ? `${novas} ${novas === 1 ? "conversa nova" : "conversas novas"} para responder` : "Pedidos e mensagens do site da Landora"}
-            action={
-              !denied && (
-                <select className="m-top-select" value={STATUS.includes(statusFilter) ? statusFilter : ""} onChange={(e) => setStatusFilter(e.target.value || "abertos")} aria-label="Filtrar por situação">
-                  <option value="">Situação</option>
-                  {STATUS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              )
-            }
           />
           {denied ? (
             locked
           ) : (
             <>
-              <MSeg
-                label="Mostrar"
+              <MChips
+                label="Situação"
                 value={statusFilter}
                 onChange={setStatusFilter}
-                items={[
-                  { key: "abertos", label: "Em aberto" },
-                  { key: "", label: "Todos" },
-                ]}
+                items={[{ key: "abertos", label: "Em aberto" }, { key: "", label: "Todos" }, ...STATUS.map((x) => ({ key: x, label: x }))]}
               />
               {threads.length > 5 && <MSearch value={search} onChange={setSearch} placeholder="Nome, negócio ou WhatsApp" />}
               {main && (

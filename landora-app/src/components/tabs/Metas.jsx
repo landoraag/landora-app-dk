@@ -7,7 +7,7 @@ import { todayISO, formatDate } from "../../lib/format";
 import { useMobile } from "../../lib/useMobile";
 import { MBar, MBlue, MEmpty, MHead, MSection } from "../Mobile";
 import Icon from "../Icons";
-import { EMPTY_GOAL, GOAL_KINDS, GOAL_PERIODS, goalProgress, kindOf, periodOf } from "../../lib/goals";
+import { EMPTY_GOAL, GOAL_KINDS, GOAL_PERIODS, goalProgress, kindOf, mainGoal, periodOf } from "../../lib/goals";
 
 function GoalFormModal({ goal, onClose }) {
   const { user, profile } = useAuth();
@@ -145,7 +145,7 @@ export default function Metas() {
 
   const mobile = useMobile();
   // Celular: a meta em aberto mais perto de vencer fica em destaque.
-  const main = [...rows].filter((r) => !r.p.done).sort((a, b) => a.p.days - b.p.days || b.p.pct - a.p.pct)[0] || rows[0];
+  const main = mainGoal(rows);
   const rest = rows.filter((r) => r !== main);
   const daysText = (n) => (n === 1 ? "último dia" : `${n} dias para acabar`);
   const leftText = ({ kind, p }) => (p.done ? "Meta batida" : `Faltam ${p.left}${kind.unit ? " " + kind.unit : ""}`);

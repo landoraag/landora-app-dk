@@ -1,0 +1,28 @@
+/* Troca de tela dentro das abas Agenda, Leads e Dinheiro (components/Views.jsx). */
+.views { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.views-seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); }
+.views-seg a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 18px; box-sizing: border-box; border-radius: 11px; color: var(--gray-soft); font-size: .9rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.views-seg a:hover { color: var(--text); }
+.views-seg a[aria-current] { background: #fff; color: #0a0a0a; }
+.views-badge { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: #0057ff; color: #fff; font-size: .74rem; line-height: 20px; font-weight: 600; text-align: center; }
+.views-action { display: flex; align-items: center; min-height: 44px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--border); color: var(--text); font-size: .9rem; font-weight: 500; text-decoration: none; }
+.views-action:hover, .views-action[aria-current] { border-color: #4d8bff; color: #8fb2ff; }
+.views a:focus-visible { outline: 2px solid #4d8bff; outline-offset: 2px; }
+.side-link .views-badge { margin-left: auto; }
+.sidebar.collapsed .side-link .views-badge { position: absolute; top: 4px; right: 4px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; line-height: 16px; font-size: .66rem; }
+.home-goal { display: block; color: inherit; text-decoration: none; }
+.home-goal b { font-family: var(--font-display); font-size: 1.5rem; }
+.home-goal .goal-bar { margin: 8px 0; }
+.home-goal .goal-bar i { display: block; height: 100%; border-radius: 99px; background: #4d8bff; }
+@media (max-width: 899px) {
+  .views { margin: 0 0 16px; gap: 8px; }
+  .views-seg { flex: 1; min-width: 0; padding: 4px; border-radius: 18px; background: var(--m-panel); }
+  .views-seg a { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 14px; color: #c3cad8; }
+  .views-action { min-height: 52px; border: 0; border-radius: 18px; background: var(--m-panel); padding: 0 14px; color: var(--m-link); }
+  .views-action[aria-current] { background: #fff; color: #0a0a0a; }
+  .m-menu-link .views-badge { margin-left: auto; }
+  .m-goal-home { display: block; margin-top: 12px; padding: 14px 16px; border-radius: 18px; background: var(--m-panel); color: var(--text); text-decoration: none; }
+  .m-goal-home div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: .94rem; }
+  .m-goal-home b { flex: none; }
+  .m-goal-home small { display: block; margin-top: 8px; font-size: .82rem; color: var(--m-soft); }
+}

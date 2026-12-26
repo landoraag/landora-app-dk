@@ -7,6 +7,7 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { reloadForNewVersion } from "./lib/lazyPage.js";
 import "./styles.css";
 import "./links.css";
+import "./views.css";
 import "./mobile.css";
 
 // Não deixa o navegador "voltar" para a posição de rolagem da última visita enquanto o app carrega.
